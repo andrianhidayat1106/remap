@@ -16,6 +16,7 @@ import AppShell from "./components/AppShell";
 import HomePage from "./components/HomePage";
 import RepoDetailPage from "./components/RepoDetailPage";
 import RepositoryPage from "./components/RepositoryPage";
+import { useTheme } from "./hooks/useTheme";
 import { ROUTES } from "./routes";
 import {
   AuthResponse,
@@ -64,6 +65,7 @@ async function readJsonSafe<T>(res: Response): Promise<T> {
 
 export default function App() {
   const navigate = useNavigate();
+  const { theme, toggleTheme } = useTheme();
 
   const [apiBaseUrl, setApiBaseUrl] = useState<string>("");
   const [apiReady, setApiReady] = useState<boolean>(false);
@@ -251,7 +253,17 @@ export default function App() {
   const activeUser = user ?? PREVIEW_USER;
 
   const authView = (
-    <main className="min-h-screen flex flex-col items-center justify-center bg-background px-4 py-12">
+    <main className="min-h-screen relative flex flex-col items-center justify-center bg-background text-foreground px-4 py-12">
+      <div className="absolute top-4 right-4">
+        <Button
+          variant="secondary"
+          size="sm"
+          aria-label="Ubah tema gelap atau terang"
+          onPress={toggleTheme}
+        >
+          {theme === "dark" ? "☀️ Terang" : "🌙 Gelap"}
+        </Button>
+      </div>
       <div className="w-full max-w-md space-y-6">
         <div className="text-center space-y-2">
           <div className="flex items-center justify-center gap-2">
@@ -364,6 +376,8 @@ export default function App() {
             user={activeUser}
             health={health}
             apiBaseUrl={apiBaseUrl}
+            theme={theme}
+            onToggleTheme={toggleTheme}
             onLogout={handleLogout}
           >
             {!homeData ? (
@@ -389,6 +403,8 @@ export default function App() {
             user={activeUser}
             health={health}
             apiBaseUrl={apiBaseUrl}
+            theme={theme}
+            onToggleTheme={toggleTheme}
             onLogout={handleLogout}
           >
             {!homeData ? (
@@ -413,6 +429,8 @@ export default function App() {
             user={activeUser}
             health={health}
             apiBaseUrl={apiBaseUrl}
+            theme={theme}
+            onToggleTheme={toggleTheme}
             onLogout={handleLogout}
           >
             <RepoDetailPage apiBaseUrl={apiBaseUrl} authHeaders={authHeaders} />

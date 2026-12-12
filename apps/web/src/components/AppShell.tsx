@@ -2,12 +2,15 @@ import { ReactNode, useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { Button, Chip } from "@heroui/react";
 import { getPageTitle, SIDEBAR_NAV_ITEMS } from "../routes";
+import { ThemeMode } from "../hooks/useTheme";
 import { HealthInfo, UserProfile } from "../types";
 
 interface AppShellProps {
   user: UserProfile;
   health: HealthInfo | null;
   apiBaseUrl: string;
+  theme: ThemeMode;
+  onToggleTheme: () => void;
   onLogout: () => void;
   children: ReactNode;
 }
@@ -18,6 +21,8 @@ export default function AppShell({
   user,
   health,
   apiBaseUrl,
+  theme,
+  onToggleTheme,
   onLogout,
   children,
 }: AppShellProps) {
@@ -109,6 +114,14 @@ export default function AppShell({
           </div>
 
           <div className="flex items-center gap-3">
+            <Button
+              variant="secondary"
+              size="sm"
+              aria-label="Ubah tema gelap atau terang"
+              onPress={onToggleTheme}
+            >
+              {theme === "dark" ? "☀️ Terang" : "🌙 Gelap"}
+            </Button>
             <span className="text-sm text-muted hidden sm:inline">
               Halo, <strong className="text-foreground">{user.name}</strong>
             </span>
