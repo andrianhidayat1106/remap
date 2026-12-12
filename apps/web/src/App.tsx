@@ -39,6 +39,29 @@ function isTauri(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 }
 
+async function readJsonSafe<T>(res: Response): Promise<T> {
+  const text = await res.text();
+  let data: unknown = null;
+  if (text) {
+    try {
+      data = JSON.parse(text);
+    } catch {
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status}: ${text.slice(0, 160)}`);
+      }
+      throw new Error("Respons server bukan JSON yang valid.");
+    }
+  }
+  if (!res.ok) {
+    const errMsg =
+      typeof data === "object" && data !== null && "error" in data
+        ? String((data as { error: unknown }).error)
+        : `HTTP ${res.status} ${res.statusText}`;
+    throw new Error(errMsg);
+  }
+  return data as T;
+}
+
 export default function App() {
   const navigate = useNavigate();
 
@@ -125,12 +148,7 @@ export default function App() {
         body: JSON.stringify(body),
       });
 
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data?.error || `HTTP ${res.status}`);
-      }
-
-      const authData = data as AuthResponse;
+      const authData = await readJsonSafe<AuthResponse>(res);
       localStorage.setItem(TOKEN_STORAGE_KEY, authData.token);
       setUser(authData.user);
       setPassword("");
@@ -183,10 +201,7 @@ export default function App() {
       },
       body: JSON.stringify(payload),
     });
-    const data = await res.json();
-    if (!res.ok) {
-      throw new Error(data?.error || `HTTP ${res.status}`);
-    }
+    await readJsonSafe<RepoSummary>(res);
     await loadHomeData(apiBaseUrl);
   }
 

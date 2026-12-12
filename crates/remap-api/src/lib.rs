@@ -7,7 +7,7 @@ use std::{
 };
 
 use axum::{
-    extract::{Path, Query, State},
+    extract::{DefaultBodyLimit, Path, Query, State},
     http::{header, HeaderMap, StatusCode},
     routing::{get, post},
     Json, Router,
@@ -86,6 +86,7 @@ pub fn api_router(mode: impl Into<String>) -> Router {
         .route("/api/repos/{id}/tree", get(repo_tree_handler))
         .route("/api/repos/{id}/file", get(repo_file_handler))
         .with_state(state)
+        .layer(DefaultBodyLimit::max(25 * 1024 * 1024))
         .layer(CorsLayer::permissive())
 }
 
