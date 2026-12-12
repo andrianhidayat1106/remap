@@ -14,13 +14,16 @@ import {
 } from "@heroui/react";
 import AppShell from "./components/AppShell";
 import HomePage from "./components/HomePage";
+import RepoDetailPage from "./components/RepoDetailPage";
 import RepositoryPage from "./components/RepositoryPage";
 import { ROUTES } from "./routes";
 import {
   AuthResponse,
+  CreateRepoRequest,
   HealthInfo,
   HomeDashboardResponse,
   RepoSummary,
+  UpdateRepoRequest,
   UserProfile,
 } from "./types";
 
@@ -52,12 +55,22 @@ export default function App() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const loadHomeData = useCallback(async (base: string) => {
-    const res = await fetch(`${base}/api/home`);
-    if (res.ok) {
-      setHomeData(await res.json());
-    }
+  const authHeaders = useCallback((): Record<string, string> => {
+    const token = localStorage.getItem(TOKEN_STORAGE_KEY);
+    return token ? { Authorization: `Bearer ${token}` } : {};
   }, []);
+
+  const loadHomeData = useCallback(
+    async (base: string) => {
+      const res = await fetch(`${base}/api/home`, {
+        headers: authHeaders(),
+      });
+      if (res.ok) {
+        setHomeData(await res.json());
+      }
+    },
+    [authHeaders]
+  );
 
   useEffect(() => {
     async function init() {
@@ -140,13 +153,14 @@ export default function App() {
     }
     localStorage.removeItem(TOKEN_STORAGE_KEY);
     setUser(null);
-    setHomeData(null);
+    await loadHomeData(apiBaseUrl);
     navigate(ROUTES.AUTH, { replace: true });
   }
 
   async function handleTogglePin(repoId: string) {
     const res = await fetch(`${apiBaseUrl}/api/repos/${repoId}/pin`, {
       method: "POST",
+      headers: authHeaders(),
     });
     if (!res.ok) return;
 
@@ -160,6 +174,57 @@ export default function App() {
     });
   }
 
+  async function handleCreateRepo(payload: CreateRepoRequest) {
+    const res = await fetch(`${apiBaseUrl}/api/repos`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...authHeaders(),
+      },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      throw new Error(data?.error || `HTTP ${res.status}`);
+    }
+    await loadHomeData(apiBaseUrl);
+  }
+
+  async function handleUpdateRepo(repoId: string, payload: UpdateRepoRequest) {
+    const res = await fetch(`${apiBaseUrl}/api/repos/${repoId}`, {
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+        ...authHeaders(),
+      },
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) return;
+    const updatedRepo: RepoSummary = await res.json();
+    setHomeData((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        repos: prev.repos.map((r) => (r.id === updatedRepo.id ? updatedRepo : r)),
+      };
+    });
+  }
+
+  async function handleDeleteRepo(repoId: string) {
+    const res = await fetch(`${apiBaseUrl}/api/repos/${repoId}`, {
+      method: "DELETE",
+      headers: authHeaders(),
+    });
+    if (!res.ok) return;
+    setHomeData((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        repos: prev.repos.filter((r) => r.id !== repoId),
+      };
+    });
+  }
+
   if (!apiReady) {
     return (
       <main className="min-h-screen flex items-center justify-center bg-background p-6">
@@ -167,6 +232,8 @@ export default function App() {
       </main>
     );
   }
+
+  const activeUser = user ?? PREVIEW_USER;
 
   const authView = (
     <main className="min-h-screen flex flex-col items-center justify-center bg-background px-4 py-12">
@@ -271,8 +338,6 @@ export default function App() {
     </main>
   );
 
-  const activeUser = user ?? PREVIEW_USER;
-
   return (
     <Routes>
       <Route path={ROUTES.AUTH} element={authView} />
@@ -315,6 +380,9 @@ export default function App() {
             ) : (
               <RepositoryPage
                 repos={homeData.repos}
+                onCreateRepo={handleCreateRepo}
+                onUpdateRepo={handleUpdateRepo}
+                onDeleteRepo={handleDeleteRepo}
                 onTogglePin={handleTogglePin}
               />
             )}
@@ -323,9 +391,20 @@ export default function App() {
       />
 
       <Route
-        path="*"
-        element={<Navigate to={ROUTES.AUTH} replace />}
+        path={ROUTES.REPO_DETAIL}
+        element={
+          <AppShell
+            user={activeUser}
+            health={health}
+            apiBaseUrl={apiBaseUrl}
+            onLogout={handleLogout}
+          >
+            <RepoDetailPage apiBaseUrl={apiBaseUrl} authHeaders={authHeaders} />
+          </AppShell>
+        }
       />
+
+      <Route path="*" element={<Navigate to={ROUTES.AUTH} replace />} />
     </Routes>
   );
 }

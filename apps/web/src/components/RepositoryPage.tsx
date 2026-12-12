@@ -1,65 +1,405 @@
-import { Button, Card, Chip } from "@heroui/react";
-import { RepoSummary } from "../types";
+import { ChangeEvent, FormEvent, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import {
+  Alert,
+  Button,
+  Card,
+  Chip,
+  Form,
+  Input,
+  Label,
+  TextField,
+} from "@heroui/react";
+import { repoDetailPath } from "../routes";
+import {
+  CreateRepoRequest,
+  RepoFileInput,
+  RepoSummary,
+  UpdateRepoRequest,
+} from "../types";
 
 interface RepositoryPageProps {
   repos: RepoSummary[];
+  onCreateRepo: (payload: CreateRepoRequest) => Promise<void>;
+  onUpdateRepo: (repoId: string, payload: UpdateRepoRequest) => Promise<void>;
+  onDeleteRepo: (repoId: string) => Promise<void>;
   onTogglePin: (repoId: string) => Promise<void>;
 }
 
+const IGNORED_SEGMENTS = new Set([
+  "node_modules",
+  ".git",
+  "target",
+  "dist",
+  "build",
+  ".next",
+]);
+
+const MAX_FILE_BYTES = 200 * 1024;
+
 export default function RepositoryPage({
   repos,
+  onCreateRepo,
+  onUpdateRepo,
+  onDeleteRepo,
   onTogglePin,
 }: RepositoryPageProps) {
+  const navigate = useNavigate();
+  const folderInputRef = useRef<HTMLInputElement | null>(null);
+
+  const [showAddForm, setShowAddForm] = useState(false);
+  const [title, setTitle] = useState("");
+  const [repoName, setRepoName] = useState("");
+  const [description, setDescription] = useState("");
+  const [uploadedFiles, setUploadedFiles] = useState<RepoFileInput[]>([]);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editTitle, setEditTitle] = useState("");
+  const [editDescription, setEditDescription] = useState("");
+
+  async function handleFolderChange(e: ChangeEvent<HTMLInputElement>) {
+    const fileList = e.target.files;
+    if (!fileList || fileList.length === 0) return;
+
+    setError(null);
+    const parsedFiles: RepoFileInput[] = [];
+    let detectedFolderName = "";
+
+    for (const file of Array.from(fileList)) {
+      const rel = file.webkitRelativePath || file.name;
+      const segments = rel.split("/").filter(Boolean);
+      if (!detectedFolderName && segments.length > 1) {
+        detectedFolderName = segments[0];
+      }
+
+      if (segments.some((seg) => IGNORED_SEGMENTS.has(seg))) {
+        continue;
+      }
+      if (file.size > MAX_FILE_BYTES) {
+        continue;
+      }
+
+      const relativePath =
+        segments.length > 1 ? segments.slice(1).join("/") : file.name;
+
+      try {
+        const content = await file.text();
+        if (content.includes("\u0000")) continue;
+        parsedFiles.push({ path: relativePath, content });
+      } catch {
+        // Lewati file yang tidak bisa dibaca sebagai teks
+      }
+    }
+
+    if (detectedFolderName) {
+      setRepoName(detectedFolderName);
+      if (!title.trim()) {
+        setTitle(detectedFolderName);
+      }
+    }
+
+    setUploadedFiles(parsedFiles);
+    if (parsedFiles.length === 0) {
+      setError("Folder tidak memiliki file teks/kode yang dapat dibaca.");
+    }
+  }
+
+  async function handleCreateSubmit(e: FormEvent) {
+    e.preventDefault();
+    setError(null);
+
+    if (uploadedFiles.length === 0) {
+      setError("Silakan pilih folder repository terlebih dahulu.");
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      await onCreateRepo({
+        title: title.trim() || repoName.trim(),
+        name: repoName.trim(),
+        description: description.trim() || undefined,
+        files: uploadedFiles,
+      });
+
+      setTitle("");
+      setRepoName("");
+      setDescription("");
+      setUploadedFiles([]);
+      setShowAddForm(false);
+      if (folderInputRef.current) {
+        folderInputRef.current.value = "";
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  function startEdit(repo: RepoSummary) {
+    setEditingId(repo.id);
+    setEditTitle(repo.title);
+    setEditDescription(repo.description);
+  }
+
+  async function handleSaveEdit(repoId: string) {
+    await onUpdateRepo(repoId, {
+      title: editTitle,
+      description: editDescription,
+    });
+    setEditingId(null);
+  }
+
   return (
     <div className="space-y-6">
+      {/* Header Aksi */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h3 className="text-base font-semibold">Daftar Repository</h3>
+          <h3 className="text-base font-semibold">Repository Saya</h3>
           <p className="text-xs text-muted">
-            Pilih atau kelola repository yang sudah dipindai komentarnya oleh remap.
+            Kelola repository per akun. Klik repository untuk melihat struktur file & kode ala GitHub.
           </p>
         </div>
-        <Chip size="sm" variant="soft" color="accent">
-          {repos.length} Repository
-        </Chip>
+
+        <div className="flex items-center gap-3">
+          <Chip size="sm" variant="soft" color="accent">
+            {repos.length} Repository
+          </Chip>
+          <Button
+            size="sm"
+            variant={showAddForm ? "secondary" : "primary"}
+            onPress={() => {
+              setShowAddForm((prev) => !prev);
+              setError(null);
+            }}
+          >
+            {showAddForm ? "Tutup Form" : "+ Tambah Repo (Folder)"}
+          </Button>
+        </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-3">
-        {repos.map((repo) => (
-          <Card key={repo.id}>
-            <Card.Content className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div className="space-y-1">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className="font-semibold text-sm">{repo.name}</span>
-                  <Chip size="sm" variant="soft" color="default">
-                    {repo.language}
-                  </Chip>
-                  {repo.pinned && (
-                    <Chip size="sm" variant="soft" color="accent">
-                      Pinned
-                    </Chip>
-                  )}
+      {/* Form Tambah Repository dari Folder */}
+      {showAddForm && (
+        <Card>
+          <Card.Header>
+            <Card.Title>Tambah Repository Baru</Card.Title>
+            <Card.Description>
+              Pilih folder proyek di perangkatmu. Nama Repo akan terisi otomatis dari nama folder tersebut.
+            </Card.Description>
+          </Card.Header>
+
+          <Card.Content className="space-y-4">
+            {error && (
+              <Alert status="danger">
+                <Alert.Indicator />
+                <Alert.Content>
+                  <Alert.Description>{error}</Alert.Description>
+                </Alert.Content>
+              </Alert>
+            )}
+
+            <Form onSubmit={handleCreateSubmit} className="space-y-4">
+              <div className="space-y-1.5">
+                <label className="text-sm font-medium block">
+                  Folder Repository
+                </label>
+                <div className="flex flex-wrap items-center gap-3">
+                  <input
+                    ref={folderInputRef}
+                    type="file"
+                    multiple
+                    webkitdirectory=""
+                    onChange={handleFolderChange}
+                    className="hidden"
+                  />
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onPress={() => folderInputRef.current?.click()}
+                  >
+                    Pilih Folder Repo...
+                  </Button>
+                  <span className="text-xs text-muted">
+                    {uploadedFiles.length > 0
+                      ? `${uploadedFiles.length} file siap di-upload dari folder "${repoName}"`
+                      : "Belum ada folder dipilih"}
+                  </span>
                 </div>
-                <p className="text-xs text-muted">{repo.description}</p>
-                <p className="text-xs text-muted">
-                  {repo.files_count} file • {repo.annotations_count} anotasi •
-                  Di-upload {repo.uploaded_at}
-                </p>
               </div>
 
-              <div className="flex items-center gap-2 shrink-0">
-                <Button
-                  size="sm"
-                  variant={repo.pinned ? "primary" : "secondary"}
-                  onPress={() => onTogglePin(repo.id)}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <TextField
+                  isRequired
+                  fullWidth
+                  value={title}
+                  onChange={setTitle}
                 >
-                  {repo.pinned ? "Unpin" : "Pin"}
+                  <Label>Judul</Label>
+                  <Input placeholder="Contoh: Aplikasi Kasir Go" />
+                </TextField>
+
+                <TextField
+                  isRequired
+                  fullWidth
+                  value={repoName}
+                  onChange={setRepoName}
+                >
+                  <Label>Nama Repo (dari folder)</Label>
+                  <Input placeholder="Otomatis dari nama folder" />
+                </TextField>
+              </div>
+
+              <TextField
+                fullWidth
+                value={description}
+                onChange={setDescription}
+              >
+                <Label>Deskripsi (Opsional)</Label>
+                <Input placeholder="Ringkasan singkat isi repository" />
+              </TextField>
+
+              <div className="flex justify-end gap-2">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onPress={() => setShowAddForm(false)}
+                >
+                  Batal
+                </Button>
+                <Button type="submit" isPending={submitting}>
+                  Simpan Repository
                 </Button>
               </div>
-            </Card.Content>
-          </Card>
-        ))}
-      </div>
+            </Form>
+          </Card.Content>
+        </Card>
+      )}
+
+      {/* List Repository */}
+      {repos.length === 0 ? (
+        <Card>
+          <Card.Content className="p-8 text-center space-y-2">
+            <p className="font-medium text-sm">Belum ada repository di akun ini</p>
+            <p className="text-xs text-muted">
+              Klik tombol &ldquo;+ Tambah Repo (Folder)&rdquo; untuk meng-upload folder proyek pertamamu.
+            </p>
+          </Card.Content>
+        </Card>
+      ) : (
+        <div className="grid grid-cols-1 gap-3">
+          {repos.map((repo) => {
+            const isEditing = editingId === repo.id;
+
+            return (
+              <Card key={repo.id}>
+                <Card.Content className="p-4 space-y-3">
+                  {isEditing ? (
+                    <div className="space-y-3">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <TextField
+                          fullWidth
+                          value={editTitle}
+                          onChange={setEditTitle}
+                        >
+                          <Label>Judul</Label>
+                          <Input />
+                        </TextField>
+                        <TextField
+                          fullWidth
+                          value={editDescription}
+                          onChange={setEditDescription}
+                        >
+                          <Label>Deskripsi</Label>
+                          <Input />
+                        </TextField>
+                      </div>
+                      <div className="flex justify-end gap-2">
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onPress={() => setEditingId(null)}
+                        >
+                          Batal
+                        </Button>
+                        <Button
+                          size="sm"
+                          onPress={() => handleSaveEdit(repo.id)}
+                        >
+                          Simpan
+                        </Button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                      <div
+                        className="space-y-1 cursor-pointer min-w-0 flex-1"
+                        onClick={() => navigate(repoDetailPath(repo.id))}
+                      >
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="font-semibold text-sm hover:text-accent transition-colors">
+                            {repo.title}
+                          </span>
+                          <code className="text-xs px-1.5 py-0.5 rounded bg-default/60 text-muted">
+                            {repo.name}
+                          </code>
+                          <Chip size="sm" variant="soft" color="default">
+                            {repo.language}
+                          </Chip>
+                          {repo.pinned && (
+                            <Chip size="sm" variant="soft" color="accent">
+                              Pinned
+                            </Chip>
+                          )}
+                        </div>
+                        <p className="text-xs text-muted">{repo.description}</p>
+                        <p className="text-xs text-muted">
+                          {repo.files_count} file • {repo.annotations_count} anotasi •
+                          Di-upload {repo.uploaded_at}
+                        </p>
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                        <Button
+                          size="sm"
+                          variant="primary"
+                          onPress={() => navigate(repoDetailPath(repo.id))}
+                        >
+                          Buka Code
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onPress={() => onTogglePin(repo.id)}
+                        >
+                          {repo.pinned ? "Unpin" : "Pin"}
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onPress={() => startEdit(repo)}
+                        >
+                          Edit
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="danger-soft"
+                          onPress={() => onDeleteRepo(repo.id)}
+                        >
+                          Hapus
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+                </Card.Content>
+              </Card>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

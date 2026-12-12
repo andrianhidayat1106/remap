@@ -38,10 +38,12 @@ pub struct AuthResponse {
     pub user: UserProfile,
 }
 
-/// Ringkasan penjelasan repository untuk halaman Home.
+/// Ringkasan repository milik akun pengguna.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RepoSummary {
     pub id: String,
+    pub owner_id: String,
+    pub title: String,
     pub name: String,
     pub description: String,
     pub language: String,
@@ -51,6 +53,57 @@ pub struct RepoSummary {
     pub latest_explanation: String,
     pub explanation_updated_at: String,
     pub uploaded_at: String,
+}
+
+/// Input file saat meng-upload folder repository.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RepoFileInput {
+    pub path: String,
+    pub content: String,
+}
+
+/// Payload untuk membuat repository baru dari folder yang dipilih.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CreateRepoRequest {
+    pub title: String,
+    pub name: String,
+    pub description: Option<String>,
+    pub language: Option<String>,
+    pub files: Vec<RepoFileInput>,
+}
+
+/// Payload untuk memperbarui metadata repository.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct UpdateRepoRequest {
+    pub title: Option<String>,
+    pub name: Option<String>,
+    pub description: Option<String>,
+    pub pinned: Option<bool>,
+}
+
+/// Node pohon file & folder ala GitHub.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RepoFileNode {
+    pub name: String,
+    pub path: String,
+    pub kind: String,
+    pub children: Vec<RepoFileNode>,
+}
+
+/// Respons struktur tree untuk detail repository.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RepoTreeResponse {
+    pub repo: RepoSummary,
+    pub tree: Vec<RepoFileNode>,
+}
+
+/// Isi file kode yang ditampilkan pada Code Viewer.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RepoFileContent {
+    pub repo_id: String,
+    pub path: String,
+    pub content: String,
+    pub lines_count: usize,
 }
 
 /// Titik aktivitas produktivitas harian (update penjelasan & upload repo).

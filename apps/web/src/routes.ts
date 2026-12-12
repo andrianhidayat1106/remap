@@ -3,12 +3,15 @@ export const ROUTES = {
   AUTH: "/auth",
   HOME: "/home",
   REPOSITORY: "/repository",
+  REPO_DETAIL: "/repository/:id",
 } as const;
 
-export type AppRoutePath = (typeof ROUTES)[keyof typeof ROUTES];
+export function repoDetailPath(id: string): string {
+  return `/repository/${encodeURIComponent(id)}`;
+}
 
 export interface SidebarNavItem {
-  path: AppRoutePath;
+  path: string;
   label: string;
   description: string;
 }
@@ -22,11 +25,12 @@ export const SIDEBAR_NAV_ITEMS: SidebarNavItem[] = [
   {
     path: ROUTES.REPOSITORY,
     label: "Repository",
-    description: "Daftar & jelajahi repo",
+    description: "CRUD repo & code viewer",
   },
 ];
 
 export function getPageTitle(pathname: string): string {
+  if (pathname.startsWith("/repository/")) return "Detail Repository";
   if (pathname.startsWith(ROUTES.REPOSITORY)) return "Repository";
   if (pathname.startsWith(ROUTES.HOME)) return "Home Dashboard";
   return "remap";

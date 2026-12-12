@@ -1,5 +1,7 @@
 import { useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { Button, Card, Chip, Tabs } from "@heroui/react";
+import { repoDetailPath } from "../routes";
 import {
   DailyActivityDot,
   RepoHistoryItem,
@@ -23,6 +25,7 @@ export default function HomePage({
   onTogglePin,
   onOpenRepo,
 }: HomePageProps) {
+  const navigate = useNavigate();
   const [filter, setFilter] = useState<ProductivityFilter>("all");
   const [selectedDay, setSelectedDay] = useState<DailyActivityDot | null>(
     dailyActivity[dailyActivity.length - 1] ?? null
@@ -260,7 +263,13 @@ export default function HomePage({
               <Card.Header className="flex flex-row items-start justify-between gap-3">
                 <div className="space-y-1 min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <Card.Title className="truncate">{repo.name}</Card.Title>
+                    <button
+                      type="button"
+                      onClick={() => navigate(repoDetailPath(repo.id))}
+                      className="text-left hover:text-accent transition-colors cursor-pointer"
+                    >
+                      <Card.Title className="truncate">{repo.title || repo.name}</Card.Title>
+                    </button>
                     <Chip size="sm" variant="soft" color="default">
                       {repo.language}
                     </Chip>
