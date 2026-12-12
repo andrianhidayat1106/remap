@@ -79,7 +79,7 @@ pub fn web_router(static_dir: Option<PathBuf>, mode: impl Into<String>) -> Route
 
     if let Some(dir) = static_dir {
         let index_file = dir.join("index.html");
-        let serve_dir = ServeDir::new(dir).not_found_service(ServeFile::new(index_file));
+        let serve_dir = ServeDir::new(dir).fallback(ServeFile::new(index_file));
         router.fallback_service(serve_dir)
     } else {
         router

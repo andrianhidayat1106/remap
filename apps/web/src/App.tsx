@@ -1,4 +1,5 @@
 import { FormEvent, useCallback, useEffect, useState } from "react";
+import { Navigate, Route, Routes, useNavigate } from "react-router-dom";
 import { invoke } from "@tauri-apps/api/core";
 import {
   Alert,
@@ -14,11 +15,11 @@ import {
 import AppShell from "./components/AppShell";
 import HomePage from "./components/HomePage";
 import RepositoryPage from "./components/RepositoryPage";
+import { ROUTES } from "./routes";
 import {
   AuthResponse,
   HealthInfo,
   HomeDashboardResponse,
-  NavTab,
   RepoSummary,
   UserProfile,
 } from "./types";
@@ -30,11 +31,12 @@ function isTauri(): boolean {
 }
 
 export default function App() {
+  const navigate = useNavigate();
+
   const [apiBaseUrl, setApiBaseUrl] = useState<string>("");
   const [apiReady, setApiReady] = useState<boolean>(false);
   const [health, setHealth] = useState<HealthInfo | null>(null);
   const [user, setUser] = useState<UserProfile | null>(null);
-  const [activeTab, setActiveTab] = useState<NavTab>("home");
   const [homeData, setHomeData] = useState<HomeDashboardResponse | null>(null);
 
   const [authTab, setAuthTab] = useState<"login" | "register">("login");
@@ -112,8 +114,8 @@ export default function App() {
       localStorage.setItem(TOKEN_STORAGE_KEY, authData.token);
       setUser(authData.user);
       setPassword("");
-      setActiveTab("home");
       await loadHomeData(apiBaseUrl);
+      navigate(ROUTES.HOME, { replace: true });
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -132,6 +134,7 @@ export default function App() {
     localStorage.removeItem(TOKEN_STORAGE_KEY);
     setUser(null);
     setHomeData(null);
+    navigate(ROUTES.AUTH, { replace: true });
   }
 
   async function handleTogglePin(repoId: string) {
@@ -158,37 +161,7 @@ export default function App() {
     );
   }
 
-  if (user) {
-    return (
-      <AppShell
-        activeTab={activeTab}
-        onSelectTab={setActiveTab}
-        user={user}
-        health={health}
-        apiBaseUrl={apiBaseUrl}
-        onLogout={handleLogout}
-      >
-        {!homeData ? (
-          <p className="text-sm text-muted">Memuat data dashboard...</p>
-        ) : activeTab === "home" ? (
-          <HomePage
-            repos={homeData.repos}
-            dailyActivity={homeData.daily_activity}
-            history={homeData.history}
-            onTogglePin={handleTogglePin}
-            onOpenRepo={() => setActiveTab("repository")}
-          />
-        ) : (
-          <RepositoryPage
-            repos={homeData.repos}
-            onTogglePin={handleTogglePin}
-          />
-        )}
-      </AppShell>
-    );
-  }
-
-  return (
+  const authView = (
     <main className="min-h-screen flex flex-col items-center justify-center bg-background px-4 py-12">
       <div className="w-full max-w-md space-y-6">
         <div className="text-center space-y-2">
@@ -289,5 +262,76 @@ export default function App() {
         </Card>
       </div>
     </main>
+  );
+
+  return (
+    <Routes>
+      <Route
+        path={ROUTES.AUTH}
+        element={
+          user ? <Navigate to={ROUTES.HOME} replace /> : authView
+        }
+      />
+
+      <Route
+        path={ROUTES.HOME}
+        element={
+          user ? (
+            <AppShell
+              user={user}
+              health={health}
+              apiBaseUrl={apiBaseUrl}
+              onLogout={handleLogout}
+            >
+              {!homeData ? (
+                <p className="text-sm text-muted">Memuat data dashboard...</p>
+              ) : (
+                <HomePage
+                  repos={homeData.repos}
+                  dailyActivity={homeData.daily_activity}
+                  history={homeData.history}
+                  onTogglePin={handleTogglePin}
+                  onOpenRepo={() => navigate(ROUTES.REPOSITORY)}
+                />
+              )}
+            </AppShell>
+          ) : (
+            <Navigate to={ROUTES.AUTH} replace />
+          )
+        }
+      />
+
+      <Route
+        path={ROUTES.REPOSITORY}
+        element={
+          user ? (
+            <AppShell
+              user={user}
+              health={health}
+              apiBaseUrl={apiBaseUrl}
+              onLogout={handleLogout}
+            >
+              {!homeData ? (
+                <p className="text-sm text-muted">Memuat daftar repository...</p>
+              ) : (
+                <RepositoryPage
+                  repos={homeData.repos}
+                  onTogglePin={handleTogglePin}
+                />
+              )}
+            </AppShell>
+          ) : (
+            <Navigate to={ROUTES.AUTH} replace />
+          )
+        }
+      />
+
+      <Route
+        path="*"
+        element={
+          <Navigate to={user ? ROUTES.HOME : ROUTES.AUTH} replace />
+        }
+      />
+    </Routes>
   );
 }

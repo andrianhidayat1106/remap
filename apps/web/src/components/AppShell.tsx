@@ -1,10 +1,10 @@
 import { ReactNode } from "react";
+import { Link, useLocation } from "react-router-dom";
 import { Button, Chip } from "@heroui/react";
-import { HealthInfo, NavTab, UserProfile } from "../types";
+import { getPageTitle, SIDEBAR_NAV_ITEMS } from "../routes";
+import { HealthInfo, UserProfile } from "../types";
 
 interface AppShellProps {
-  activeTab: NavTab;
-  onSelectTab: (tab: NavTab) => void;
   user: UserProfile;
   health: HealthInfo | null;
   apiBaseUrl: string;
@@ -12,22 +12,15 @@ interface AppShellProps {
   children: ReactNode;
 }
 
-const NAV_ITEMS: { id: NavTab; label: string; description: string }[] = [
-  { id: "home", label: "Home", description: "Ringkasan, pin & produktivitas" },
-  { id: "repository", label: "Repository", description: "Daftar & jelajahi repo" },
-];
-
 export default function AppShell({
-  activeTab,
-  onSelectTab,
   user,
   health,
   apiBaseUrl,
   onLogout,
   children,
 }: AppShellProps) {
-  const activeTitle =
-    activeTab === "home" ? "Home Dashboard" : "Repository";
+  const { pathname } = useLocation();
+  const activeTitle = getPageTitle(pathname);
 
   return (
     <div className="min-h-screen flex bg-background text-foreground">
@@ -45,14 +38,13 @@ export default function AppShell({
           </div>
 
           <nav aria-label="Navigasi utama" className="space-y-1.5">
-            {NAV_ITEMS.map((item) => {
-              const isActive = activeTab === item.id;
+            {SIDEBAR_NAV_ITEMS.map((item) => {
+              const isActive = pathname.startsWith(item.path);
               return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => onSelectTab(item.id)}
-                  className={`w-full text-left px-3.5 py-2.5 rounded-xl transition-colors cursor-pointer ${
+                <Link
+                  key={item.path}
+                  to={item.path}
+                  className={`block w-full text-left px-3.5 py-2.5 rounded-xl transition-colors ${
                     isActive
                       ? "bg-accent text-accent-foreground font-medium shadow-xs"
                       : "hover:bg-default/60 text-foreground"
@@ -66,7 +58,7 @@ export default function AppShell({
                   >
                     {item.description}
                   </div>
-                </button>
+                </Link>
               );
             })}
           </nav>
