@@ -1,12 +1,29 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { Alert, Button, Card, Chip } from "@heroui/react";
 import { ROUTES } from "../routes";
-import { RepoFileContent, RepoFileNode, RepoTreeResponse } from "../types";
+import {
+  ParsedAnnotationTag,
+  RepoFileContent,
+  RepoFileNode,
+  RepoTreeResponse,
+} from "../types";
 
 interface RepoDetailPageProps {
   apiBaseUrl: string;
   authHeaders: () => Record<string, string>;
+}
+
+function collectAllFilePaths(nodes: RepoFileNode[]): string[] {
+  const out: string[] = [];
+  for (const node of nodes) {
+    if (node.kind === "file") {
+      out.push(node.path);
+    } else if (node.children.length > 0) {
+      out.push(...collectAllFilePaths(node.children));
+    }
+  }
+  return out;
 }
 
 function findFirstFile(nodes: RepoFileNode[]): string | null {
@@ -20,6 +37,41 @@ function findFirstFile(nodes: RepoFileNode[]): string | null {
   return null;
 }
 
+function getAnnotationStyle(tag: ParsedAnnotationTag["tag"]) {
+  switch (tag) {
+    case "warning":
+      return {
+        rowBg: "bg-amber-500/10 border-l-2 border-amber-400",
+        badgeClass: "bg-amber-500/20 text-amber-300",
+      };
+    case "why":
+      return {
+        rowBg: "bg-indigo-500/10 border-l-2 border-indigo-400",
+        badgeClass: "bg-indigo-500/20 text-indigo-300",
+      };
+    case "concept":
+      return {
+        rowBg: "bg-emerald-500/10 border-l-2 border-emerald-400",
+        badgeClass: "bg-emerald-500/20 text-emerald-300",
+      };
+    case "path":
+      return {
+        rowBg: "bg-purple-500/10 border-l-2 border-purple-400",
+        badgeClass: "bg-purple-500/20 text-purple-300",
+      };
+    case "category":
+      return {
+        rowBg: "bg-slate-500/10 border-l-2 border-slate-400",
+        badgeClass: "bg-slate-500/20 text-slate-300",
+      };
+    default:
+      return {
+        rowBg: "bg-sky-500/10 border-l-2 border-sky-400",
+        badgeClass: "bg-sky-500/20 text-sky-300",
+      };
+  }
+}
+
 export default function RepoDetailPage({
   apiBaseUrl,
   authHeaders,
@@ -29,12 +81,21 @@ export default function RepoDetailPage({
 
   const [treeData, setTreeData] = useState<RepoTreeResponse | null>(null);
   const [selectedPath, setSelectedPath] = useState<string | null>(null);
+  const [highlightLine, setHighlightLine] = useState<number | null>(null);
+  const [historyStack, setHistoryStack] = useState<string[]>([]);
   const [fileContent, setFileContent] = useState<RepoFileContent | null>(null);
   const [expandedFolders, setExpandedFolders] = useState<Set<string>>(
     new Set()
   );
   const [loadingFile, setLoadingFile] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const lineRefs = useRef<Record<number, HTMLTableRowElement | null>>({});
+
+  const allFilePaths = useMemo(
+    () => (treeData ? collectAllFilePaths(treeData.tree) : []),
+    [treeData]
+  );
 
   useEffect(() => {
     async function loadTree() {
@@ -44,21 +105,21 @@ export default function RepoDetailPage({
         const res = await fetch(`${apiBaseUrl}/api/repos/${id}/tree`, {
           headers: authHeaders(),
         });
+        const text = await res.text();
+        const data = text ? JSON.parse(text) : {};
         if (!res.ok) {
-          const data = await res.json().catch(() => ({}));
           throw new Error(data?.error || `HTTP ${res.status}`);
         }
-        const data: RepoTreeResponse = await res.json();
-        setTreeData(data);
+        const treeResp = data as RepoTreeResponse;
+        setTreeData(treeResp);
 
-        // Buka semua folder level teratas secara default
         const initialExpanded = new Set<string>();
-        for (const node of data.tree) {
+        for (const node of treeResp.tree) {
           if (node.kind === "folder") initialExpanded.add(node.path);
         }
         setExpandedFolders(initialExpanded);
 
-        const firstFile = findFirstFile(data.tree);
+        const firstFile = findFirstFile(treeResp.tree);
         if (firstFile) {
           setSelectedPath(firstFile);
         }
@@ -81,8 +142,9 @@ export default function RepoDetailPage({
           )}`,
           { headers: authHeaders() }
         );
-        if (res.ok) {
-          setFileContent(await res.json());
+        const text = await res.text();
+        if (res.ok && text) {
+          setFileContent(JSON.parse(text) as RepoFileContent);
         }
       } finally {
         setLoadingFile(false);
@@ -91,6 +153,53 @@ export default function RepoDetailPage({
 
     loadFile();
   }, [id, selectedPath, apiBaseUrl, authHeaders]);
+
+  useEffect(() => {
+    if (highlightLine && lineRefs.current[highlightLine]) {
+      lineRefs.current[highlightLine]?.scrollIntoView({
+        behavior: "smooth",
+        block: "center",
+      });
+    }
+  }, [fileContent, highlightLine]);
+
+  function openFile(targetPath: string, targetLine: number | null = null) {
+    // Cocokkan path persis atau berdasarkan suffix/basename di tree
+    const resolved =
+      allFilePaths.find((p) => p === targetPath) ??
+      allFilePaths.find((p) => p.endsWith(`/${targetPath}`)) ??
+      allFilePaths.find((p) => p.split("/").pop() === targetPath) ??
+      targetPath;
+
+    if (selectedPath && selectedPath !== resolved) {
+      setHistoryStack((prev) => [...prev, selectedPath]);
+    }
+
+    // Pastikan folder induknya terbuka di sidebar
+    const parts = resolved.split("/");
+    if (parts.length > 1) {
+      setExpandedFolders((prev) => {
+        const next = new Set(prev);
+        let acc = "";
+        for (let i = 0; i < parts.length - 1; i++) {
+          acc = acc ? `${acc}/${parts[i]}` : parts[i];
+          next.add(acc);
+        }
+        return next;
+      });
+    }
+
+    setSelectedPath(resolved);
+    setHighlightLine(targetLine);
+  }
+
+  function handleBackFile() {
+    if (historyStack.length === 0) return;
+    const prevFile = historyStack[historyStack.length - 1];
+    setHistoryStack((prev) => prev.slice(0, -1));
+    setSelectedPath(prevFile);
+    setHighlightLine(null);
+  }
 
   function toggleFolder(path: string) {
     setExpandedFolders((prev) => {
@@ -115,7 +224,7 @@ export default function RepoDetailPage({
           <button
             type="button"
             onClick={() =>
-              isFolder ? toggleFolder(node.path) : setSelectedPath(node.path)
+              isFolder ? toggleFolder(node.path) : openFile(node.path, null)
             }
             style={{ paddingLeft: `${depth * 14 + 10}px` }}
             className={`w-full text-left py-1.5 pr-3 rounded-lg text-xs flex items-center gap-2 transition-colors cursor-pointer ${
@@ -162,7 +271,7 @@ export default function RepoDetailPage({
     return <p className="text-sm text-muted">Memuat struktur repository...</p>;
   }
 
-  const lines = fileContent ? fileContent.content.split("\n") : [];
+  const parsedLines = fileContent?.parsed_lines ?? [];
 
   return (
     <div className="space-y-4">
@@ -176,6 +285,11 @@ export default function RepoDetailPage({
           >
             ← Kembali
           </Button>
+          {historyStack.length > 0 && (
+            <Button size="sm" variant="secondary" onPress={handleBackFile}>
+              ↩ File Sebelumnya
+            </Button>
+          )}
           <div>
             <div className="flex items-center gap-2">
               <h3 className="text-base font-semibold">{treeData.repo.title}</h3>
@@ -235,14 +349,88 @@ export default function RepoDetailPage({
               <div className="overflow-x-auto bg-[#0d1117] text-[#e6edf3] font-mono text-xs leading-6 py-3">
                 <table className="w-full border-collapse">
                   <tbody>
-                    {lines.map((line, idx) => (
-                      <tr key={idx} className="hover:bg-white/5">
-                        <td className="select-none text-right text-[#7d8590] px-4 w-12 align-top">
-                          {idx + 1}
-                        </td>
-                        <td className="pr-4 whitespace-pre">{line || " "}</td>
-                      </tr>
-                    ))}
+                    {parsedLines.map((line) => {
+                      const isTarget = highlightLine === line.line_number;
+                      const ann = line.annotation;
+                      const style = ann ? getAnnotationStyle(ann.tag) : null;
+
+                      return (
+                        <tr
+                          key={line.line_number}
+                          ref={(el) => {
+                            lineRefs.current[line.line_number] = el;
+                          }}
+                          className={`${
+                            isTarget
+                              ? "bg-yellow-500/20 ring-1 ring-yellow-400/60"
+                              : style
+                                ? style.rowBg
+                                : "hover:bg-white/5"
+                          }`}
+                        >
+                          <td className="select-none text-right text-[#7d8590] px-4 w-12 align-top">
+                            {line.line_number}
+                          </td>
+                          <td className="pr-4 whitespace-pre-wrap break-words">
+                            {ann ? (
+                              <div className="flex flex-wrap items-center gap-1.5 py-0.5 font-sans">
+                                <span
+                                  className={`px-1.5 py-0.5 rounded text-[10px] font-semibold uppercase tracking-wide ${style?.badgeClass}`}
+                                >
+                                  {ann.label}
+                                </span>
+                                {ann.segments.map((seg, sIdx) => {
+                                  if (seg.kind === "file_link" && seg.file) {
+                                    return (
+                                      <button
+                                        key={sIdx}
+                                        type="button"
+                                        onClick={() =>
+                                          openFile(seg.file!, seg.line)
+                                        }
+                                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-sky-500/20 hover:bg-sky-500/35 text-sky-300 font-mono text-[11px] underline decoration-sky-400/60 cursor-pointer"
+                                      >
+                                        📄 {seg.text} ↗
+                                      </button>
+                                    );
+                                  }
+                                  if (seg.kind === "symbol") {
+                                    return (
+                                      <code
+                                        key={sIdx}
+                                        className="px-1.5 py-0.5 rounded bg-white/10 text-amber-200 font-mono text-[11px]"
+                                      >
+                                        {seg.text}
+                                      </code>
+                                    );
+                                  }
+                                  if (seg.kind === "url") {
+                                    return (
+                                      <a
+                                        key={sIdx}
+                                        href={seg.text}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                        className="text-sky-300 underline"
+                                      >
+                                        {seg.text} ↗
+                                      </a>
+                                    );
+                                  }
+                                  return (
+                                    <span key={sIdx} className="text-[#e6edf3]">
+                                      {seg.text}
+                                    </span>
+                                  );
+                                })}
+                              </div>
+                            ) : (
+                              <span className="font-mono">{line.raw || " "}</span>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>

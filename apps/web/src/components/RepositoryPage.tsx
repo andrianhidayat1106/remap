@@ -33,9 +33,34 @@ const IGNORED_SEGMENTS = new Set([
   "dist",
   "build",
   ".next",
+  ".DS_Store",
+]);
+
+const BINARY_EXTENSIONS = new Set([
+  ".png",
+  ".jpg",
+  ".jpeg",
+  ".gif",
+  ".webp",
+  ".ico",
+  ".icns",
+  ".woff",
+  ".woff2",
+  ".ttf",
+  ".pdf",
+  ".zip",
+  ".tar",
+  ".gz",
+  ".exe",
+  ".dmg",
+  ".dll",
+  ".so",
+  ".dylib",
 ]);
 
 const MAX_FILE_BYTES = 200 * 1024;
+const MAX_TOTAL_BYTES = 10 * 1024 * 1024;
+const MAX_FILES_COUNT = 250;
 
 export default function RepositoryPage({
   repos,
@@ -66,6 +91,7 @@ export default function RepositoryPage({
     setError(null);
     const parsedFiles: RepoFileInput[] = [];
     let detectedFolderName = "";
+    let totalBytes = 0;
 
     for (const file of Array.from(fileList)) {
       const rel = file.webkitRelativePath || file.name;
@@ -77,8 +103,21 @@ export default function RepositoryPage({
       if (segments.some((seg) => IGNORED_SEGMENTS.has(seg))) {
         continue;
       }
+      const lowerName = file.name.toLowerCase();
+      if (
+        lowerName === ".ds_store" ||
+        Array.from(BINARY_EXTENSIONS).some((ext) => lowerName.endsWith(ext))
+      ) {
+        continue;
+      }
       if (file.size > MAX_FILE_BYTES) {
         continue;
+      }
+      if (
+        parsedFiles.length >= MAX_FILES_COUNT ||
+        totalBytes + file.size > MAX_TOTAL_BYTES
+      ) {
+        break;
       }
 
       const relativePath =
@@ -87,6 +126,7 @@ export default function RepositoryPage({
       try {
         const content = await file.text();
         if (content.includes("\u0000")) continue;
+        totalBytes += content.length;
         parsedFiles.push({ path: relativePath, content });
       } catch {
         // Lewati file yang tidak bisa dibaca sebagai teks

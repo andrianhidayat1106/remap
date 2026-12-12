@@ -105,6 +105,32 @@ pub struct RepoFileContent {
     pub path: String,
     pub content: String,
     pub lines_count: usize,
+    pub parsed_lines: Vec<ParsedCodeLine>,
+}
+
+/// Segmen di dalam teks anotasi komentar remap.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct ParsedSegment {
+    pub kind: String,
+    pub text: String,
+    pub file: Option<String>,
+    pub line: Option<usize>,
+}
+
+/// Tag anotasi remap yang terdeteksi pada satu baris komentar.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct ParsedAnnotationTag {
+    pub tag: String,
+    pub label: String,
+    pub segments: Vec<ParsedSegment>,
+}
+
+/// Satu baris kode beserta hasil parsing anotasi remap (jika ada).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct ParsedCodeLine {
+    pub line_number: usize,
+    pub raw: String,
+    pub annotation: Option<ParsedAnnotationTag>,
 }
 
 /// Titik aktivitas produktivitas harian (update penjelasan & upload repo).
@@ -149,4 +175,189 @@ pub struct RemapAnnotation {
 
 pub fn version() -> &'static str {
     env!("CARGO_PKG_VERSION")
+}
+
+/// Mem-parsing seluruh baris file kode untuk mendeteksi anotasi format README.md
+/// (`:x=`, `:w=`, `:!=`, `:c=`, `:p=`, `:#=`, `:f=`, `:l=`, `:s=`, `:u=`).
+pub fn parse_remap_lines(content: &str) -> Vec<ParsedCodeLine> {
+    content
+        .lines()
+        .enumerate()
+        .map(|(idx, raw)| ParsedCodeLine {
+            line_number: idx + 1,
+            raw: raw.to_string(),
+            annotation: parse_single_comment_line(raw),
+        })
+        .collect()
+}
+
+/// Menghitung jumlah baris beranotasi remap dalam satu file.
+pub fn count_remap_annotations(content: &str) -> usize {
+    parse_remap_lines(content)
+        .into_iter()
+        .filter(|l| l.annotation.is_some())
+        .count()
+}
+
+fn parse_single_comment_line(raw: &str) -> Option<ParsedAnnotationTag> {
+    let trimmed = raw.trim();
+    let comment_body = trimmed
+        .strip_prefix("//")
+        .or_else(|| trimmed.strip_prefix('#'))
+        .or_else(|| trimmed.strip_prefix("--"))
+        .map(str::trim)?;
+
+    const PRIMARY_TAGS: [(&str, &str, &str); 6] = [
+        (":x=", "explain", "Penjelasan"),
+        (":w=", "why", "Alasan"),
+        (":!=", "warning", "Penting"),
+        (":c=", "concept", "Konsep"),
+        (":p=", "path", "Alur"),
+        (":#=", "category", "Kategori"),
+    ];
+
+    for (prefix, tag, label) in PRIMARY_TAGS {
+        if let Some(idx) = comment_body.find(prefix) {
+            let body = comment_body[idx + prefix.len()..].trim();
+            return Some(ParsedAnnotationTag {
+                tag: tag.to_string(),
+                label: label.to_string(),
+                segments: parse_inline_segments(body),
+            });
+        }
+    }
+
+    // Jika komentar hanya berisi referensi inline (:f=, :l=, :s=, :u=) tanpa tag utama
+    if comment_body.contains(":f=") || comment_body.contains(":u=") {
+        return Some(ParsedAnnotationTag {
+            tag: "explain".to_string(),
+            label: "Referensi".to_string(),
+            segments: parse_inline_segments(comment_body),
+        });
+    }
+
+    None
+}
+
+fn parse_inline_segments(body: &str) -> Vec<ParsedSegment> {
+    let mut segments: Vec<ParsedSegment> = Vec::new();
+    let tokens: Vec<&str> = body.split_whitespace().collect();
+    let mut text_buf: Vec<String> = Vec::new();
+    let mut i = 0;
+
+    let flush_text = |buf: &mut Vec<String>, out: &mut Vec<ParsedSegment>| {
+        if !buf.is_empty() {
+            out.push(ParsedSegment {
+                kind: "text".to_string(),
+                text: buf.join(" "),
+                file: None,
+                line: None,
+            });
+            buf.clear();
+        }
+    };
+
+    while i < tokens.len() {
+        let tok = tokens[i];
+        if let Some(raw_file) = tok.strip_prefix(":f=") {
+            flush_text(&mut text_buf, &mut segments);
+            let file = trim_trailing_punct(raw_file).to_string();
+            let mut target_line: Option<usize> = None;
+
+            // Cek jika token berikutnya (atau setelah kata penghubung seperti "baris" / "pada") adalah :l=<num>
+            if i + 1 < tokens.len() {
+                if let Some(l_val) = parse_line_token(tokens[i + 1]) {
+                    target_line = Some(l_val);
+                    i += 1;
+                }
+            }
+
+            let display = match target_line {
+                Some(line) => format!("{file}:{line}"),
+                None => file.clone(),
+            };
+            segments.push(ParsedSegment {
+                kind: "file_link".to_string(),
+                text: display,
+                file: Some(file),
+                line: target_line,
+            });
+        } else if let Some(l_val) = parse_line_token(tok) {
+            // Pasangkan dengan file_link sebelumnya jika belum punya nomor baris
+            if let Some(last_link) = segments
+                .iter_mut()
+                .rev()
+                .find(|s| s.kind == "file_link" && s.line.is_none())
+            {
+                last_link.line = Some(l_val);
+                if let Some(f) = &last_link.file {
+                    last_link.text = format!("{f}:{l_val}");
+                }
+            } else {
+                text_buf.push(format!("baris {l_val}"));
+            }
+        } else if let Some(raw_sym) = tok.strip_prefix(":s=") {
+            flush_text(&mut text_buf, &mut segments);
+            segments.push(ParsedSegment {
+                kind: "symbol".to_string(),
+                text: trim_trailing_punct(raw_sym).to_string(),
+                file: None,
+                line: None,
+            });
+        } else if let Some(raw_url) = tok.strip_prefix(":u=") {
+            flush_text(&mut text_buf, &mut segments);
+            segments.push(ParsedSegment {
+                kind: "url".to_string(),
+                text: trim_trailing_punct(raw_url).to_string(),
+                file: None,
+                line: None,
+            });
+        } else {
+            text_buf.push(tok.to_string());
+        }
+        i += 1;
+    }
+
+    flush_text(&mut text_buf, &mut segments);
+    segments
+}
+
+fn parse_line_token(tok: &str) -> Option<usize> {
+    let raw = tok.strip_prefix(":l=")?;
+    let clean = trim_trailing_punct(raw);
+    let first_num = clean.split('-').next()?;
+    first_num.parse::<usize>().ok()
+}
+
+fn trim_trailing_punct(s: &str) -> &str {
+    s.trim_end_matches(|c: char| matches!(c, ',' | '.' | ';' | ')' | ']'))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_readme_tags_and_file_links() {
+        let code = r#"
+// :p=1 Pintu masuk aplikasi
+// :x= Memanggil fungsi :s=tambah di :f=handlers/stok.go :l=12 untuk validasi.
+// :!= Jangan ubah batas stok.
+func main() {}
+"#;
+        let parsed = parse_remap_lines(code);
+        let annotated: Vec<_> = parsed.iter().filter_map(|l| l.annotation.as_ref()).collect();
+        assert_eq!(annotated.len(), 3);
+        assert_eq!(annotated[0].tag, "path");
+        assert_eq!(annotated[1].tag, "explain");
+        assert!(annotated[1]
+            .segments
+            .iter()
+            .any(|s| s.kind == "file_link" && s.file.as_deref() == Some("handlers/stok.go") && s.line == Some(12)));
+        assert!(annotated[1]
+            .segments
+            .iter()
+            .any(|s| s.kind == "symbol" && s.text == "tambah"));
+        assert_eq!(annotated[2].tag, "warning");
+    }
 }

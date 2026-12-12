@@ -64,11 +64,31 @@ export interface RepoTreeResponse {
   tree: RepoFileNode[];
 }
 
+export interface ParsedSegment {
+  kind: "text" | "file_link" | "symbol" | "url" | string;
+  text: string;
+  file: string | null;
+  line: number | null;
+}
+
+export interface ParsedAnnotationTag {
+  tag: "explain" | "why" | "warning" | "concept" | "path" | "category" | string;
+  label: string;
+  segments: ParsedSegment[];
+}
+
+export interface ParsedCodeLine {
+  line_number: number;
+  raw: string;
+  annotation: ParsedAnnotationTag | null;
+}
+
 export interface RepoFileContent {
   repo_id: string;
   path: string;
   content: string;
   lines_count: number;
+  parsed_lines: ParsedCodeLine[];
 }
 
 export interface DailyActivityDot {

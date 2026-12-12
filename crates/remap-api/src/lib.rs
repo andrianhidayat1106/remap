@@ -231,6 +231,10 @@ async fn create_repo_handler(
     }
 
     let files_count = file_map.len();
+    let annotations_count: usize = file_map
+        .values()
+        .map(|c| remap_core::count_remap_annotations(c))
+        .sum();
     let language = payload
         .language
         .filter(|l| !l.trim().is_empty())
@@ -249,7 +253,7 @@ async fn create_repo_handler(
         description,
         language,
         pinned: false,
-        annotations_count: 0,
+        annotations_count,
         files_count,
         latest_explanation: "Repository baru di-upload. Siap dijelajahi di Code Viewer."
             .to_string(),
@@ -409,12 +413,14 @@ async fn repo_file_handler(
         .cloned()
         .ok_or_else(|| api_error(StatusCode::NOT_FOUND, "File tidak ditemukan."))?;
 
-    let lines_count = content.lines().count().max(1);
+    let parsed_lines = remap_core::parse_remap_lines(&content);
+    let lines_count = parsed_lines.len().max(1);
     Ok(Json(RepoFileContent {
         repo_id: id,
         path: query.path,
         content,
         lines_count,
+        parsed_lines,
     }))
 }
 
