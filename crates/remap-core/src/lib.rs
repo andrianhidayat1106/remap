@@ -38,6 +38,50 @@ pub struct AuthResponse {
     pub user: UserProfile,
 }
 
+/// Ringkasan penjelasan repository untuk halaman Home.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RepoSummary {
+    pub id: String,
+    pub name: String,
+    pub description: String,
+    pub language: String,
+    pub pinned: bool,
+    pub annotations_count: usize,
+    pub files_count: usize,
+    pub latest_explanation: String,
+    pub explanation_updated_at: String,
+    pub uploaded_at: String,
+}
+
+/// Titik aktivitas produktivitas harian (update penjelasan & upload repo).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DailyActivityDot {
+    pub date: String,
+    pub label: String,
+    pub explanation_updates: usize,
+    pub repo_uploads: usize,
+    pub highlights: Vec<String>,
+}
+
+/// Item riwayat aktivitas terbaru dari repository.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RepoHistoryItem {
+    pub id: String,
+    pub repo_id: String,
+    pub repo_name: String,
+    pub action: String,
+    pub summary: String,
+    pub timestamp: String,
+}
+
+/// Payload lengkap untuk halaman Home dashboard.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct HomeDashboardResponse {
+    pub repos: Vec<RepoSummary>,
+    pub daily_activity: Vec<DailyActivityDot>,
+    pub history: Vec<RepoHistoryItem>,
+}
+
 /// Representasi anotasi komentar remap (draft awal).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RemapAnnotation {

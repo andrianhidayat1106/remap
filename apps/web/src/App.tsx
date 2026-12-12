@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useCallback, useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {
   Alert,
@@ -11,23 +11,17 @@ import {
   Tabs,
   TextField,
 } from "@heroui/react";
-
-interface HealthInfo {
-  app: string;
-  version: string;
-  mode: string;
-}
-
-interface UserProfile {
-  id: string;
-  name: string;
-  email: string;
-}
-
-interface AuthResponse {
-  token: string;
-  user: UserProfile;
-}
+import AppShell from "./components/AppShell";
+import HomePage from "./components/HomePage";
+import RepositoryPage from "./components/RepositoryPage";
+import {
+  AuthResponse,
+  HealthInfo,
+  HomeDashboardResponse,
+  NavTab,
+  RepoSummary,
+  UserProfile,
+} from "./types";
 
 const TOKEN_STORAGE_KEY = "remap_auth_token";
 
@@ -40,13 +34,22 @@ export default function App() {
   const [apiReady, setApiReady] = useState<boolean>(false);
   const [health, setHealth] = useState<HealthInfo | null>(null);
   const [user, setUser] = useState<UserProfile | null>(null);
-  const [authTab, setAuthTab] = useState<"login" | "register">("login");
+  const [activeTab, setActiveTab] = useState<NavTab>("home");
+  const [homeData, setHomeData] = useState<HomeDashboardResponse | null>(null);
 
+  const [authTab, setAuthTab] = useState<"login" | "register">("login");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const loadHomeData = useCallback(async (base: string) => {
+    const res = await fetch(`${base}/api/home`);
+    if (res.ok) {
+      setHomeData(await res.json());
+    }
+  }, []);
 
   useEffect(() => {
     async function init() {
@@ -68,6 +71,7 @@ export default function App() {
           });
           if (meRes.ok) {
             setUser(await meRes.json());
+            await loadHomeData(base);
           } else {
             localStorage.removeItem(TOKEN_STORAGE_KEY);
           }
@@ -80,7 +84,7 @@ export default function App() {
     }
 
     init();
-  }, []);
+  }, [loadHomeData]);
 
   async function handleAuthSubmit(e: FormEvent) {
     e.preventDefault();
@@ -108,6 +112,8 @@ export default function App() {
       localStorage.setItem(TOKEN_STORAGE_KEY, authData.token);
       setUser(authData.user);
       setPassword("");
+      setActiveTab("home");
+      await loadHomeData(apiBaseUrl);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -125,6 +131,23 @@ export default function App() {
     }
     localStorage.removeItem(TOKEN_STORAGE_KEY);
     setUser(null);
+    setHomeData(null);
+  }
+
+  async function handleTogglePin(repoId: string) {
+    const res = await fetch(`${apiBaseUrl}/api/repos/${repoId}/pin`, {
+      method: "POST",
+    });
+    if (!res.ok) return;
+
+    const updatedRepo: RepoSummary = await res.json();
+    setHomeData((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        repos: prev.repos.map((r) => (r.id === updatedRepo.id ? updatedRepo : r)),
+      };
+    });
   }
 
   if (!apiReady) {
@@ -137,45 +160,31 @@ export default function App() {
 
   if (user) {
     return (
-      <main className="min-h-screen bg-background px-6 py-12">
-        <div className="mx-auto max-w-2xl space-y-6">
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div>
-              <h1 className="text-2xl font-bold tracking-tight">remap</h1>
-              <p className="text-sm text-muted">
-                Peta baca kode interaktif untuk para vibe coder.
-              </p>
-            </div>
-            <div className="flex items-center gap-3">
-              <Chip variant="soft" color="accent">
-                {health?.mode ?? (isTauri() ? "desktop-local" : "web-public")}
-              </Chip>
-              <Button variant="secondary" size="sm" onPress={handleLogout}>
-                Keluar
-              </Button>
-            </div>
-          </div>
-
-          <Card>
-            <Card.Header>
-              <Card.Title>Selamat datang, {user.name}</Card.Title>
-              <Card.Description>{user.email}</Card.Description>
-            </Card.Header>
-            <Card.Content className="space-y-3 text-sm">
-              <p>
-                Autentikasi berhasil terhubung dengan server Axum (
-                <code>{apiBaseUrl || window.location.origin}</code>).
-              </p>
-              <p className="text-muted">
-                Tahap berikutnya: memilih workspace proyek dan membuka{" "}
-                <strong>Interactive Code Reader</strong> untuk membaca komentar
-                beranotasi (<code>:x=</code>, <code>:f=</code>,{" "}
-                <code>:l=</code>).
-              </p>
-            </Card.Content>
-          </Card>
-        </div>
-      </main>
+      <AppShell
+        activeTab={activeTab}
+        onSelectTab={setActiveTab}
+        user={user}
+        health={health}
+        apiBaseUrl={apiBaseUrl}
+        onLogout={handleLogout}
+      >
+        {!homeData ? (
+          <p className="text-sm text-muted">Memuat data dashboard...</p>
+        ) : activeTab === "home" ? (
+          <HomePage
+            repos={homeData.repos}
+            dailyActivity={homeData.daily_activity}
+            history={homeData.history}
+            onTogglePin={handleTogglePin}
+            onOpenRepo={() => setActiveTab("repository")}
+          />
+        ) : (
+          <RepositoryPage
+            repos={homeData.repos}
+            onTogglePin={handleTogglePin}
+          />
+        )}
+      </AppShell>
     );
   }
 
@@ -272,11 +281,7 @@ export default function App() {
                 <Input placeholder="Minimal 6 karakter" />
               </TextField>
 
-              <Button
-                type="submit"
-                fullWidth
-                isPending={submitting}
-              >
+              <Button type="submit" fullWidth isPending={submitting}>
                 {authTab === "login" ? "Masuk" : "Daftar Sekarang"}
               </Button>
             </Form>
