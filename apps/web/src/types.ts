@@ -10,6 +10,7 @@ export interface UserProfile {
   id: string;
   name: string;
   email: string;
+  created_at?: string;
 }
 
 export interface AuthResponse {
@@ -88,6 +89,7 @@ export interface RepoHistoryItem {
 }
 
 export interface HomeDashboardResponse {
+  account_created_at: string;
   repos: RepoSummary[];
   daily_activity: DailyActivityDot[];
   history: RepoHistoryItem[];

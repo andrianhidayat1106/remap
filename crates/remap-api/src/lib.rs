@@ -46,6 +46,7 @@ struct StoredUser {
     name: String,
     email: String,
     password_hash: String,
+    created_at: String,
 }
 
 #[derive(Serialize)]
@@ -152,9 +153,22 @@ async fn home_handler(
         .collect();
     repos.sort_by(|a, b| b.pinned.cmp(&a.pinned));
 
+    let account_created_at = if let Some(token) = extract_bearer_token(&headers) {
+        let store = state.auth.read().await;
+        store
+            .sessions
+            .get(token)
+            .and_then(|email| store.users.get(email))
+            .map(|u| u.created_at.clone())
+            .unwrap_or_else(|| "13 Des 2025".to_string())
+    } else {
+        "13 Des 2025".to_string()
+    };
+
     let history = state.history.read().await.clone();
 
     Json(HomeDashboardResponse {
+        account_created_at,
         repos,
         daily_activity: state.daily_activity.clone(),
         history,
@@ -432,11 +446,13 @@ async fn register_handler(
     }
 
     let id = Uuid::new_v4().to_string();
+    let created_at = "12 Des 2026".to_string();
     let user = StoredUser {
         id: id.clone(),
         name: name.clone(),
         email: email.clone(),
         password_hash: hash_password(&email, &payload.password),
+        created_at: created_at.clone(),
     };
     store.users.insert(email.clone(), user);
 
@@ -447,7 +463,12 @@ async fn register_handler(
         StatusCode::CREATED,
         Json(AuthResponse {
             token,
-            user: UserProfile { id, name, email },
+            user: UserProfile {
+                id,
+                name,
+                email,
+                created_at,
+            },
         }),
     ))
 }
@@ -478,6 +499,7 @@ async fn login_handler(
         id: user.id.clone(),
         name: user.name.clone(),
         email: user.email.clone(),
+        created_at: user.created_at.clone(),
     };
 
     let token = Uuid::new_v4().to_string();
@@ -511,6 +533,7 @@ async fn me_handler(
         id: user.id.clone(),
         name: user.name.clone(),
         email: user.email.clone(),
+        created_at: user.created_at.clone(),
     }))
 }
 
@@ -758,22 +781,113 @@ fn seed_repo_files() -> HashMap<String, HashMap<String, String>> {
 }
 
 fn seed_daily_activity() -> Vec<DailyActivityDot> {
-    vec![
-        DailyActivityDot { date: "2026-11-29".into(), label: "29 Nov".into(), explanation_updates: 0, repo_uploads: 0, highlights: vec![] },
-        DailyActivityDot { date: "2026-11-30".into(), label: "30 Nov".into(), explanation_updates: 2, repo_uploads: 0, highlights: vec!["Tambah :x= di main.rs".into()] },
-        DailyActivityDot { date: "2026-12-01".into(), label: "1 Des".into(), explanation_updates: 1, repo_uploads: 0, highlights: vec!["Update catatan :!= di config.py".into()] },
-        DailyActivityDot { date: "2026-12-02".into(), label: "2 Des".into(), explanation_updates: 3, repo_uploads: 1, highlights: vec!["Upload repo rust-log-cleaner".into(), "Tambah 3 anotasi :x= awal".into()] },
-        DailyActivityDot { date: "2026-12-03".into(), label: "3 Des".into(), explanation_updates: 0, repo_uploads: 0, highlights: vec![] },
-        DailyActivityDot { date: "2026-12-04".into(), label: "4 Des".into(), explanation_updates: 2, repo_uploads: 0, highlights: vec!["Update :f= & :l= di rust-log-cleaner".into()] },
-        DailyActivityDot { date: "2026-12-05".into(), label: "5 Des".into(), explanation_updates: 4, repo_uploads: 1, highlights: vec!["Upload repo py-ocr-invoice".into(), "Tambah 4 penjelasan OCR pipeline".into()] },
-        DailyActivityDot { date: "2026-12-06".into(), label: "6 Des".into(), explanation_updates: 1, repo_uploads: 0, highlights: vec!["Rapikan :p= learning path rust-log-cleaner".into()] },
-        DailyActivityDot { date: "2026-12-07".into(), label: "7 Des".into(), explanation_updates: 0, repo_uploads: 0, highlights: vec![] },
-        DailyActivityDot { date: "2026-12-08".into(), label: "8 Des".into(), explanation_updates: 5, repo_uploads: 1, highlights: vec!["Upload repo nextjs-landing-vibe".into(), "Tambah 5 anotasi komponen Hero".into()] },
-        DailyActivityDot { date: "2026-12-09".into(), label: "9 Des".into(), explanation_updates: 3, repo_uploads: 0, highlights: vec!["Update penjelasan OCR di py-ocr-invoice".into()] },
-        DailyActivityDot { date: "2026-12-10".into(), label: "10 Des".into(), explanation_updates: 6, repo_uploads: 1, highlights: vec!["Upload repo go-kasir-api".into(), "Tambah 6 anotasi alur transaksi".into()] },
-        DailyActivityDot { date: "2026-12-11".into(), label: "11 Des".into(), explanation_updates: 4, repo_uploads: 0, highlights: vec!["Update penjelasan Server Action di nextjs-landing-vibe".into()] },
-        DailyActivityDot { date: "2026-12-12".into(), label: "12 Des".into(), explanation_updates: 5, repo_uploads: 0, highlights: vec!["Update penjelasan handler checkout di go-kasir-api".into()] },
-    ]
+    // 365 hari (13 Des 2025 -> 12 Des 2026) sejak akun dibuat
+    const MONTHS: [(&str, usize, usize); 13] = [
+        ("Des", 2025, 31),
+        ("Jan", 2026, 31),
+        ("Feb", 2026, 28),
+        ("Mar", 2026, 31),
+        ("Apr", 2026, 30),
+        ("Mei", 2026, 31),
+        ("Jun", 2026, 30),
+        ("Jul", 2026, 31),
+        ("Agu", 2026, 31),
+        ("Sep", 2026, 30),
+        ("Okt", 2026, 31),
+        ("Nov", 2026, 30),
+        ("Des", 2026, 12),
+    ];
+    const MONTH_NUMS: [usize; 13] = [12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+
+    let mut days = Vec::with_capacity(365);
+    let mut day_index: usize = 0;
+
+    for (idx, &(month_label, year, max_day)) in MONTHS.iter().enumerate() {
+        let start_day = if idx == 0 { 13 } else { 1 };
+        let month_num = MONTH_NUMS[idx];
+
+        for day in start_day..=max_day {
+            let date = format!("{year:04}-{month_num:02}-{day:02}");
+            let label = format!("{day} {month_label} {year}");
+
+            let (explanation_updates, repo_uploads, highlights) = match date.as_str() {
+                "2026-12-02" => (
+                    3,
+                    1,
+                    vec![
+                        "Upload repo rust-log-cleaner".into(),
+                        "Tambah 3 anotasi :x= awal".into(),
+                    ],
+                ),
+                "2026-12-05" => (
+                    4,
+                    1,
+                    vec![
+                        "Upload repo py-ocr-invoice".into(),
+                        "Tambah 4 penjelasan OCR pipeline".into(),
+                    ],
+                ),
+                "2026-12-08" => (
+                    5,
+                    1,
+                    vec![
+                        "Upload repo nextjs-landing-vibe".into(),
+                        "Tambah 5 anotasi komponen Hero".into(),
+                    ],
+                ),
+                "2026-12-10" => (
+                    6,
+                    1,
+                    vec![
+                        "Upload repo go-kasir-api".into(),
+                        "Tambah 6 anotasi alur transaksi".into(),
+                    ],
+                ),
+                "2026-12-11" => (
+                    4,
+                    0,
+                    vec!["Update penjelasan Server Action di nextjs-landing-vibe".into()],
+                ),
+                "2026-12-12" => (
+                    5,
+                    0,
+                    vec!["Update penjelasan handler checkout di go-kasir-api".into()],
+                ),
+                _ => {
+                    // Pola aktivitas realistis sepanjang 1 tahun
+                    let updates = if day_index % 17 == 0 {
+                        4
+                    } else if day_index % 9 == 0 {
+                        2
+                    } else if day_index % 5 == 0 {
+                        1
+                    } else {
+                        0
+                    };
+                    let uploads = if day_index % 45 == 0 && day_index > 0 { 1 } else { 0 };
+                    let mut hl = Vec::new();
+                    if uploads > 0 {
+                        hl.push("Upload repository proyek baru".into());
+                    }
+                    if updates > 0 {
+                        hl.push(format!("Update {updates} penjelasan kode (:x= / :!=)"));
+                    }
+                    (updates, uploads, hl)
+                }
+            };
+
+            days.push(DailyActivityDot {
+                date,
+                label,
+                explanation_updates,
+                repo_uploads,
+                highlights,
+            });
+            day_index += 1;
+        }
+    }
+
+    days
 }
 
 fn seed_history() -> Vec<RepoHistoryItem> {

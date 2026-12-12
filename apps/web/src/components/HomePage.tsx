@@ -9,6 +9,7 @@ import {
 } from "../types";
 
 interface HomePageProps {
+  accountCreatedAt: string;
   repos: RepoSummary[];
   dailyActivity: DailyActivityDot[];
   history: RepoHistoryItem[];
@@ -18,7 +19,23 @@ interface HomePageProps {
 
 type ProductivityFilter = "all" | "explanations" | "uploads";
 
+const MONTH_ABBR = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "Mei",
+  "Jun",
+  "Jul",
+  "Agu",
+  "Sep",
+  "Okt",
+  "Nov",
+  "Des",
+];
+
 export default function HomePage({
+  accountCreatedAt,
   repos,
   dailyActivity,
   history,
@@ -46,37 +63,48 @@ export default function HomePage({
     [repos]
   );
 
+  // Kelompokkan 365 hari menjadi kolom mingguan (7 baris per minggu)
+  const weeks = useMemo(() => {
+    const cols: DailyActivityDot[][] = [];
+    for (let i = 0; i < dailyActivity.length; i += 7) {
+      cols.push(dailyActivity.slice(i, i + 7));
+    }
+    return cols;
+  }, [dailyActivity]);
+
+  const totalYearActivity = useMemo(
+    () =>
+      dailyActivity.reduce(
+        (acc, d) => acc + d.explanation_updates + d.repo_uploads,
+        0
+      ),
+    [dailyActivity]
+  );
+
   function getDotCount(day: DailyActivityDot): number {
     if (filter === "explanations") return day.explanation_updates;
     if (filter === "uploads") return day.repo_uploads;
     return day.explanation_updates + day.repo_uploads;
   }
 
-  function getDotVisual(day: DailyActivityDot) {
+  function getDotClass(day: DailyActivityDot): string {
     const count = getDotCount(day);
     if (count === 0) {
-      return {
-        sizeClass: "w-3 h-3",
-        colorClass: "bg-default-200 border border-border",
-      };
+      return "bg-default-200/70 border border-border/60";
     }
 
-    const isUploadFocused =
-      filter === "uploads" ||
-      (filter === "all" && day.repo_uploads > 0);
+    const isUploadDay =
+      filter === "uploads" || (filter === "all" && day.repo_uploads > 0);
 
-    const sizeClass =
-      count >= 5
-        ? "w-6 h-6"
-        : count >= 3
-          ? "w-5 h-5"
-          : "w-4 h-4";
+    if (isUploadDay) {
+      return count >= 4
+        ? "bg-success"
+        : "bg-success/75";
+    }
 
-    const colorClass = isUploadFocused
-      ? "bg-success text-success-foreground shadow-sm"
-      : "bg-accent text-accent-foreground shadow-sm";
-
-    return { sizeClass, colorClass };
+    if (count >= 5) return "bg-accent";
+    if (count >= 3) return "bg-accent/75";
+    return "bg-accent/45";
   }
 
   async function handlePinClick(repoId: string) {
@@ -119,29 +147,26 @@ export default function HomePage({
         <Card>
           <Card.Content className="p-4 flex items-center justify-between">
             <div>
-              <p className="text-xs text-muted">Aktivitas 14 Hari</p>
-              <p className="text-2xl font-bold">
-                {dailyActivity.reduce(
-                  (acc, d) => acc + d.explanation_updates + d.repo_uploads,
-                  0
-                )}
-              </p>
+              <p className="text-xs text-muted">Aktivitas 1 Tahun</p>
+              <p className="text-2xl font-bold">{totalYearActivity}</p>
             </div>
             <Chip size="sm" variant="soft" color="success">
-              Aktif
+              Sejak {accountCreatedAt}
             </Chip>
           </Card.Content>
         </Card>
       </section>
 
-      {/* Grafik Productivity: Titik-Titik Harian */}
+      {/* Grafik Productivity Ringkas 1 Tahun (Titik-Titik Harian) */}
       <section>
         <Card>
           <Card.Header className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
             <div>
-              <Card.Title>Grafik Productivity (Titik-Titik Harian)</Card.Title>
+              <Card.Title>
+                Grafik Productivity (1 Tahun • Sejak {accountCreatedAt})
+              </Card.Title>
               <Card.Description>
-                Pantau hari apa saja kamu memperbarui penjelasan kode atau meng-upload repository baru.
+                Ringkasan titik harian update penjelasan kode & upload repository selama 1 tahun terakhir.
               </Card.Description>
             </div>
 
@@ -168,57 +193,72 @@ export default function HomePage({
             </Tabs>
           </Card.Header>
 
-          <Card.Content className="space-y-5">
-            {/* Dot Timeline */}
-            <div className="overflow-x-auto pb-2">
-              <div className="min-w-[600px] grid grid-cols-14 gap-2 items-end pt-4 px-2">
-                {dailyActivity.map((day) => {
-                  const count = getDotCount(day);
-                  const { sizeClass, colorClass } = getDotVisual(day);
-                  const isSelected = selectedDay?.date === day.date;
-
-                  return (
-                    <button
-                      key={day.date}
-                      type="button"
-                      onClick={() => setSelectedDay(day)}
-                      title={`${day.label}: ${day.explanation_updates} update penjelasan, ${day.repo_uploads} upload repo`}
-                      className={`flex flex-col items-center gap-2 p-1.5 rounded-lg transition-colors cursor-pointer ${
-                        isSelected
-                          ? "bg-default/70 ring-1 ring-accent"
-                          : "hover:bg-default/40"
-                      }`}
-                    >
-                      <span className="text-[11px] font-medium text-muted h-4">
-                        {count > 0 ? count : ""}
-                      </span>
-                      <div className="h-8 flex items-center justify-center">
-                        <span
-                          className={`rounded-full transition-all flex items-center justify-center ${sizeClass} ${colorClass}`}
-                        />
+          <Card.Content className="space-y-4">
+            {/* Compact 53-Week Dot Grid */}
+            <div className="overflow-x-auto pb-1">
+              <div className="inline-flex flex-col gap-1.5 min-w-full">
+                {/* Label Bulan */}
+                <div className="flex gap-1 text-[10px] text-muted pl-1">
+                  {weeks.map((week, wIdx) => {
+                    const firstDay = week[0];
+                    const monthNum = firstDay
+                      ? parseInt(firstDay.date.split("-")[1], 10)
+                      : 0;
+                    const prevWeek = weeks[wIdx - 1]?.[0];
+                    const prevMonthNum = prevWeek
+                      ? parseInt(prevWeek.date.split("-")[1], 10)
+                      : 0;
+                    const showLabel = wIdx === 0 || monthNum !== prevMonthNum;
+                    return (
+                      <div key={wIdx} className="w-3 shrink-0">
+                        {showLabel ? MONTH_ABBR[monthNum - 1] ?? "" : ""}
                       </div>
-                      <span className="text-[10px] text-muted whitespace-nowrap">
-                        {day.label}
-                      </span>
-                    </button>
-                  );
-                })}
+                    );
+                  })}
+                </div>
+
+                {/* Titik Harian (53 kolom x 7 baris) */}
+                <div className="flex gap-1">
+                  {weeks.map((week, wIdx) => (
+                    <div key={wIdx} className="flex flex-col gap-1">
+                      {week.map((day) => {
+                        const isSelected = selectedDay?.date === day.date;
+                        return (
+                          <button
+                            key={day.date}
+                            type="button"
+                            onMouseEnter={() => setSelectedDay(day)}
+                            onClick={() => setSelectedDay(day)}
+                            title={`${day.label}: ${day.explanation_updates} update penjelasan, ${day.repo_uploads} upload repo`}
+                            className={`w-3 h-3 rounded-full transition-transform cursor-pointer ${getDotClass(
+                              day
+                            )} ${
+                              isSelected
+                                ? "ring-2 ring-foreground scale-125"
+                                : "hover:scale-125"
+                            }`}
+                          />
+                        );
+                      })}
+                    </div>
+                  ))}
+                </div>
               </div>
             </div>
 
             {/* Legenda + Detail Titik Terpilih */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-3 border-t border-border text-xs">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3 border-t border-border text-xs">
               <div className="flex flex-wrap items-center gap-4 text-muted">
                 <span className="flex items-center gap-1.5">
-                  <span className="w-3 h-3 rounded-full bg-default-200 border border-border inline-block" />
-                  Tidak ada aktivitas
+                  <span className="w-2.5 h-2.5 rounded-full bg-default-200/70 border border-border/60 inline-block" />
+                  Kosong
                 </span>
                 <span className="flex items-center gap-1.5">
-                  <span className="w-3.5 h-3.5 rounded-full bg-accent inline-block" />
+                  <span className="w-2.5 h-2.5 rounded-full bg-accent inline-block" />
                   Update penjelasan
                 </span>
                 <span className="flex items-center gap-1.5">
-                  <span className="w-3.5 h-3.5 rounded-full bg-success inline-block" />
+                  <span className="w-2.5 h-2.5 rounded-full bg-success inline-block" />
                   Upload repo
                 </span>
               </div>
@@ -268,7 +308,9 @@ export default function HomePage({
                       onClick={() => navigate(repoDetailPath(repo.id))}
                       className="text-left hover:text-accent transition-colors cursor-pointer"
                     >
-                      <Card.Title className="truncate">{repo.title || repo.name}</Card.Title>
+                      <Card.Title className="truncate">
+                        {repo.title || repo.name}
+                      </Card.Title>
                     </button>
                     <Chip size="sm" variant="soft" color="default">
                       {repo.language}

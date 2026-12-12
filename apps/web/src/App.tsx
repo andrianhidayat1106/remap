@@ -355,6 +355,7 @@ export default function App() {
               <p className="text-sm text-muted">Memuat data dashboard...</p>
             ) : (
               <HomePage
+                accountCreatedAt={homeData.account_created_at}
                 repos={homeData.repos}
                 dailyActivity={homeData.daily_activity}
                 history={homeData.history}

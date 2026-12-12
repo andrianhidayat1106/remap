@@ -14,6 +14,7 @@ pub struct UserProfile {
     pub id: String,
     pub name: String,
     pub email: String,
+    pub created_at: String,
 }
 
 /// Payload request untuk registrasi akun baru.
@@ -130,6 +131,7 @@ pub struct RepoHistoryItem {
 /// Payload lengkap untuk halaman Home dashboard.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct HomeDashboardResponse {
+    pub account_created_at: String,
     pub repos: Vec<RepoSummary>,
     pub daily_activity: Vec<DailyActivityDot>,
     pub history: Vec<RepoHistoryItem>,

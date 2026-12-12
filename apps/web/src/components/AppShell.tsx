@@ -1,4 +1,4 @@
-import { ReactNode } from "react";
+import { ReactNode, useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { Button, Chip } from "@heroui/react";
 import { getPageTitle, SIDEBAR_NAV_ITEMS } from "../routes";
@@ -12,6 +12,8 @@ interface AppShellProps {
   children: ReactNode;
 }
 
+const SIDEBAR_STORAGE_KEY = "remap_sidebar_open";
+
 export default function AppShell({
   user,
   health,
@@ -22,11 +24,26 @@ export default function AppShell({
   const { pathname } = useLocation();
   const activeTitle = getPageTitle(pathname);
 
+  const [sidebarOpen, setSidebarOpen] = useState<boolean>(() => {
+    if (typeof window === "undefined") return true;
+    const saved = localStorage.getItem(SIDEBAR_STORAGE_KEY);
+    return saved === null ? true : saved === "true";
+  });
+
+  useEffect(() => {
+    localStorage.setItem(SIDEBAR_STORAGE_KEY, String(sidebarOpen));
+  }, [sidebarOpen]);
+
   return (
     <div className="min-h-screen flex bg-background text-foreground">
-      {/* Sidebar */}
-      <aside className="w-64 shrink-0 border-r border-border bg-surface flex flex-col justify-between">
-        <div className="p-5 space-y-6">
+      {/* Collapsible Sidebar */}
+      <aside
+        className={`shrink-0 border-r border-border bg-surface flex flex-col justify-between transition-all duration-200 overflow-hidden ${
+          sidebarOpen ? "w-64" : "w-0 border-r-0"
+        }`}
+        aria-hidden={!sidebarOpen}
+      >
+        <div className="w-64 p-5 space-y-6">
           <div className="flex items-center justify-between">
             <div>
               <h1 className="text-xl font-bold tracking-tight">remap</h1>
@@ -64,7 +81,7 @@ export default function AppShell({
           </nav>
         </div>
 
-        <div className="p-4 border-t border-border text-xs text-muted space-y-1">
+        <div className="w-64 p-4 border-t border-border text-xs text-muted space-y-1">
           <div className="font-medium text-foreground truncate">{user.name}</div>
           <div className="truncate">{user.email}</div>
         </div>
@@ -75,6 +92,14 @@ export default function AppShell({
         {/* Header */}
         <header className="h-16 shrink-0 border-b border-border bg-surface/80 backdrop-blur px-6 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
+            <Button
+              size="sm"
+              variant="secondary"
+              aria-label={sidebarOpen ? "Tutup sidebar" : "Buka sidebar"}
+              onPress={() => setSidebarOpen((prev) => !prev)}
+            >
+              {sidebarOpen ? "◀ Tutup Menu" : "☰ Menu"}
+            </Button>
             <h2 className="text-lg font-semibold tracking-tight">
               {activeTitle}
             </h2>
