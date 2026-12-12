@@ -1,0 +1,16 @@
+# Rust
+target/
+Cargo.lock
+
+# Node / Frontend
+node_modules/
+apps/web/dist/
+
+# Tauri
+apps/desktop/src-tauri/gen/
+*.dmg
+*.exe
+
+# OS
+.DS_Store
+.agents

@@ -1,0 +1,11 @@
+{
+  "name": "remap-workspace",
+  "private": true,
+  "scripts": {
+    "dev:api": "cargo run -p remap-api",
+    "dev:web": "npm --prefix apps/web run dev",
+    "dev:desktop": "npm --prefix apps/desktop run dev",
+    "build:web": "npm --prefix apps/web run build",
+    "build:desktop": "npm --prefix apps/desktop run build"
+  }
+}

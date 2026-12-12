@@ -1,0 +1,16 @@
+[package]
+name = "remap-desktop"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+name = "remap_desktop_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+remap-api = { path = "../../../crates/remap-api" }
+tauri = { version = "2", features = [] }
