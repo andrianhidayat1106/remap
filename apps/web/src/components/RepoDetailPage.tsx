@@ -23,6 +23,7 @@ import {
   RepoTreeResponse,
 } from "../types";
 import { getFileIcon, getFolderIcon } from "../utils/fileIcons";
+import { highlightCodeLines } from "../utils/syntaxHighlight";
 
 interface RepoDetailPageProps {
   apiBaseUrl: string;
@@ -117,6 +118,11 @@ export default function RepoDetailPage({
     () => (treeData ? collectAllFilePaths(treeData.tree) : []),
     [treeData]
   );
+
+  const highlightedLines = useMemo(() => {
+    if (!fileContent) return [];
+    return highlightCodeLines(fileContent.content, fileContent.path);
+  }, [fileContent]);
 
   useEffect(() => {
     async function loadTree() {
@@ -469,7 +475,14 @@ export default function RepoDetailPage({
                                 })}
                               </div>
                             ) : (
-                              <span className="font-mono">{line.raw || " "}</span>
+                              <span
+                                className="font-mono"
+                                dangerouslySetInnerHTML={{
+                                  __html:
+                                    highlightedLines[line.line_number - 1] ||
+                                    " ",
+                                }}
+                              />
                             )}
                           </td>
                         </tr>

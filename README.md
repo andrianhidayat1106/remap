@@ -172,6 +172,52 @@ Tambahkan komentar edukatif ke kode ini menggunakan format remap:
 
 ---
 
+## Spesifikasi File `remap-roadmap` (*Code Mapping*)
+
+Selain komentar anotasi di dalam kode, pengguna atau AI dapat membuat file/script **`remap-roadmap`** (misalnya `remap-roadmap.json` atau `.remap-roadmap`) di dalam folder proyek agar `remap` dapat memetakan hubungan **file ↔ fungsi** secara visual.
+
+### Konsep Kerja `remap-roadmap`
+1. **Deklarasi File & Fungsi:** File `remap-roadmap` mendata file-file utama di proyek beserta daftar fungsi (*symbol*) di dalamnya.
+2. **Pemetaan Pemanggilan Lintas File:** Setiap fungsi dapat mencantumkan fungsi lain yang dipanggilnya beserta asal filenya (misal `main.go:main()` memanggil `handlers/checkout.go:Checkout()` lalu `handlers/stok.go:CekStok()`).
+3. **Tampilan Roadmap di Dalam Repo:** Di halaman detail repository (`/repository/:id`), tersedia pilihan tampilan **Code | Roadmap**.
+4. **Klik Langsung ke Halaman Kode:** Ketika pengguna mengklik node fungsi atau file di tampilan **Roadmap**, `remap` otomatis membuka file tujuan dan menyorot baris fungsi tersebut di **Code Viewer**.
+
+Contoh struktur `remap-roadmap.json`:
+```json
+{
+  "name": "go-kasir-api",
+  "entry": "main.go",
+  "nodes": [
+    {
+      "file": "main.go",
+      "functions": [
+        {
+          "name": "main",
+          "line": 7,
+          "summary": "Titik awal aplikasi kasir",
+          "calls": [
+            { "file": "handlers/checkout.go", "function": "Checkout", "line": 4 }
+          ]
+        }
+      ]
+    },
+    {
+      "file": "handlers/checkout.go",
+      "functions": [
+        {
+          "name": "Checkout",
+          "line": 4,
+          "summary": "Validasi stok sebelum transaksi",
+          "calls": [
+            { "file": "handlers/stok.go", "function": "CekStok", "line": 5 }
+          ]
+        }
+      ]
+    }
+  ]
+}
+```
+
 ---
 
 ## Arsitektur & Tech Stack
