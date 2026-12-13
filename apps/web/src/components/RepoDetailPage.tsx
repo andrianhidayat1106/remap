@@ -4,7 +4,6 @@ import { Alert, Button, Card, Chip, Tabs } from "@heroui/react";
 import { motion } from "framer-motion";
 import {
   LuArrowLeft,
-  LuArrowRight,
   LuBookOpen,
   LuChevronDown,
   LuChevronRight,
@@ -13,11 +12,13 @@ import {
   LuExternalLink,
   LuGitBranch,
   LuLightbulb,
+  LuLock,
   LuSparkles,
   LuTag,
   LuTriangleAlert,
   LuUndo2,
 } from "react-icons/lu";
+import RoadmapGraph from "./RoadmapGraph";
 import { ROUTES } from "../routes";
 import {
   ParsedAnnotationTag,
@@ -137,14 +138,9 @@ export default function RepoDetailPage({
       if (!id) return;
       setError(null);
       try {
-        const [treeRes, roadmapRes] = await Promise.all([
-          fetch(`${apiBaseUrl}/api/repos/${id}/tree`, {
-            headers: authHeaders(),
-          }),
-          fetch(`${apiBaseUrl}/api/repos/${id}/roadmap`, {
-            headers: authHeaders(),
-          }),
-        ]);
+        const treeRes = await fetch(`${apiBaseUrl}/api/repos/${id}/tree`, {
+          headers: authHeaders(),
+        });
 
         const treeText = await treeRes.text();
         const data = treeText ? JSON.parse(treeText) : {};
@@ -154,11 +150,19 @@ export default function RepoDetailPage({
         const treeResp = data as RepoTreeResponse;
         setTreeData(treeResp);
 
-        if (roadmapRes.ok) {
-          const rmText = await roadmapRes.text();
-          if (rmText) {
-            setRoadmap(JSON.parse(rmText) as RepoRoadmapResponse);
+        if (treeResp.has_roadmap) {
+          const roadmapRes = await fetch(
+            `${apiBaseUrl}/api/repos/${id}/roadmap`,
+            { headers: authHeaders() }
+          );
+          if (roadmapRes.ok) {
+            const rmText = await roadmapRes.text();
+            if (rmText) {
+              setRoadmap(JSON.parse(rmText) as RepoRoadmapResponse);
+            }
           }
+        } else {
+          setRoadmap(null);
         }
 
         const initialExpanded = new Set<string>();
@@ -378,9 +382,13 @@ export default function RepoDetailPage({
                 </span>
                 <Tabs.Indicator />
               </Tabs.Tab>
-              <Tabs.Tab id="roadmap">
+              <Tabs.Tab id="roadmap" isDisabled={!treeData.has_roadmap}>
                 <span className="inline-flex items-center gap-1.5">
-                  <LuGitBranch className="w-3.5 h-3.5" />
+                  {treeData.has_roadmap ? (
+                    <LuGitBranch className="w-3.5 h-3.5" />
+                  ) : (
+                    <LuLock className="w-3.5 h-3.5" />
+                  )}
                   Roadmap
                 </span>
                 <Tabs.Indicator />
@@ -412,14 +420,8 @@ export default function RepoDetailPage({
               </div>
 
               <div className="flex items-center gap-2 flex-wrap">
-                <Chip
-                  size="sm"
-                  variant="soft"
-                  color={roadmap?.source === "file" ? "success" : "accent"}
-                >
-                  {roadmap?.source === "file"
-                    ? "remap-roadmap.json"
-                    : "Auto Scan"}
+                <Chip size="sm" variant="soft" color="success">
+                  remap-readme.md
                 </Chip>
                 {roadmap?.entry && (
                   <Button
@@ -436,97 +438,21 @@ export default function RepoDetailPage({
             </Card.Content>
           </Card>
 
-          {/* Roadmap Nodes */}
+          {/* Roadmap Graph (Kotak + Garis + Zoom) */}
           {!roadmap || roadmap.nodes.length === 0 ? (
             <Card className="rounded-2xl">
               <Card.Content className="p-8 text-center space-y-2">
                 <p className="text-sm font-medium">
-                  Belum ada fungsi yang terpetakan
+                  Roadmap belum tersedia
                 </p>
                 <p className="text-xs text-muted">
-                  Tambahkan <code>remap-roadmap.json</code> di folder repo atau gunakan kode dengan definisi fungsi.
+                  Tambahkan file <code>remap-readme.md</code> dengan blok{" "}
+                  <code>```remap-roadmap</code> di repository ini.
                 </p>
               </Card.Content>
             </Card>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {roadmap.nodes.map((node, idx) => (
-                <motion.div
-                  key={node.file}
-                  initial={{ opacity: 0, y: 8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.2, delay: idx * 0.04 }}
-                >
-                  <Card className="rounded-2xl h-full">
-                    <Card.Header className="pb-2 flex flex-row items-center justify-between gap-2 border-b border-border">
-                      <button
-                        type="button"
-                        onClick={() => openFile(node.file, 1)}
-                        className="flex items-center gap-2 min-w-0 hover:text-[#007AFF] dark:hover:text-[#0A84FF] transition-colors cursor-pointer"
-                      >
-                        {getFileIcon(node.file)}
-                        <code className="text-xs font-semibold truncate">
-                          {node.file}
-                        </code>
-                        <LuExternalLink className="w-3 h-3 shrink-0 opacity-60" />
-                      </button>
-                      <Chip size="sm" variant="soft" color="default">
-                        {node.functions.length} fn
-                      </Chip>
-                    </Card.Header>
-
-                    <Card.Content className="p-4 space-y-3">
-                      {node.functions.map((fn, fIdx) => (
-                        <div
-                          key={`${fn.name}-${fIdx}`}
-                          className="p-3 rounded-xl bg-default/40 border border-border space-y-2"
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <button
-                              type="button"
-                              onClick={() => openFile(node.file, fn.line)}
-                              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#007AFF] dark:text-[#0A84FF] hover:underline cursor-pointer"
-                            >
-                              <LuCode className="w-3.5 h-3.5" />
-                              <span>{fn.name}()</span>
-                            </button>
-                            {fn.line && (
-                              <span className="text-[11px] text-muted">
-                                baris {fn.line}
-                              </span>
-                            )}
-                          </div>
-
-                          {fn.summary && (
-                            <p className="text-xs text-muted">{fn.summary}</p>
-                          )}
-
-                          {fn.calls.length > 0 && (
-                            <div className="pt-1 flex flex-wrap gap-1.5">
-                              {fn.calls.map((call, cIdx) => (
-                                <button
-                                  key={`${call.file}-${call.function}-${cIdx}`}
-                                  type="button"
-                                  onClick={() => openFile(call.file, call.line)}
-                                  className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg bg-[#007AFF]/10 hover:bg-[#007AFF]/20 dark:bg-[#0A84FF]/15 dark:hover:bg-[#0A84FF]/25 text-[#007AFF] dark:text-[#0A84FF] text-[11px] font-mono transition-colors cursor-pointer"
-                                >
-                                  <LuArrowRight className="w-3 h-3 shrink-0" />
-                                  {getFileIcon(call.file)}
-                                  <span>
-                                    {call.file}:{call.function}()
-                                    {call.line ? `:${call.line}` : ""}
-                                  </span>
-                                </button>
-                              ))}
-                            </div>
-                          )}
-                        </div>
-                      ))}
-                    </Card.Content>
-                  </Card>
-                </motion.div>
-              ))}
-            </div>
+            <RoadmapGraph roadmap={roadmap} onOpenFile={openFile} />
           )}
         </motion.div>
       ) : (

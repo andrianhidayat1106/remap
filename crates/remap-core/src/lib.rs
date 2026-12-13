@@ -95,6 +95,7 @@ pub struct RepoFileNode {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RepoTreeResponse {
     pub repo: RepoSummary,
+    pub has_roadmap: bool,
     pub tree: Vec<RepoFileNode>,
 }
 
@@ -383,216 +384,53 @@ fn trim_trailing_punct(s: &str) -> &str {
     s.trim_end_matches(|c: char| matches!(c, ',' | '.' | ';' | ')' | ']'))
 }
 
-/// Membaca `remap-roadmap.json` / `.remap-roadmap` jika ada, atau memetakan
-/// fungsi & relasi lintas file secara otomatis dari kode sumber repository.
+/// Memeriksa apakah repository memiliki file `remap-readme.md` yang valid.
+pub fn has_remap_readme(files: &std::collections::HashMap<String, String>) -> bool {
+    find_remap_readme(files).is_some()
+}
+
+fn find_remap_readme<'a>(
+    files: &'a std::collections::HashMap<String, String>,
+) -> Option<&'a String> {
+    files
+        .iter()
+        .find(|(path, _)| {
+            let lower = path.to_lowercase();
+            lower == "remap-readme.md" || lower.ends_with("/remap-readme.md")
+        })
+        .map(|(_, content)| content)
+}
+
+/// Mengekstrak blok JSON `remap-roadmap` dari `remap-readme.md`.
+/// Mengembalikan `None` jika `remap-readme.md` tidak ada atau tidak valid.
 pub fn extract_repo_roadmap(
     repo_name: &str,
     files: &std::collections::HashMap<String, String>,
-) -> RepoRoadmapResponse {
-    let manifest_entry = files.iter().find(|(path, _)| {
-        let lower = path.to_lowercase();
-        lower == "remap-roadmap.json"
-            || lower == ".remap-roadmap"
-            || lower.ends_with("/remap-roadmap.json")
-            || lower.ends_with("/.remap-roadmap")
-    });
+) -> Option<RepoRoadmapResponse> {
+    let raw = find_remap_readme(files)?;
+    let json_str = extract_roadmap_json_block(raw).unwrap_or(raw.as_str());
+    let manifest = serde_json::from_str::<RoadmapManifest>(json_str).ok()?;
 
-    if let Some((_, raw)) = manifest_entry {
-        if let Ok(manifest) = serde_json::from_str::<RoadmapManifest>(raw) {
-            return RepoRoadmapResponse {
-                source: "file".to_string(),
-                name: manifest.name.unwrap_or_else(|| repo_name.to_string()),
-                entry: manifest.entry,
-                nodes: manifest.nodes,
-            };
-        }
-    }
-
-    build_auto_roadmap(repo_name, files)
+    Some(RepoRoadmapResponse {
+        source: "remap-readme.md".to_string(),
+        name: manifest.name.unwrap_or_else(|| repo_name.to_string()),
+        entry: manifest.entry,
+        nodes: manifest.nodes,
+    })
 }
 
-fn build_auto_roadmap(
-    repo_name: &str,
-    files: &std::collections::HashMap<String, String>,
-) -> RepoRoadmapResponse {
-    let mut sorted_paths: Vec<&String> = files.keys().collect();
-    sorted_paths.sort();
-
-    // Kumpulkan semua definisi fungsi dari seluruh file terlebih dahulu
-    let mut fn_locations: Vec<(String, String, usize)> = Vec::new();
-    let mut file_defs: Vec<(String, Vec<RoadmapFunction>)> = Vec::new();
-
-    for path in &sorted_paths {
-        let Some(content) = files.get(*path) else {
-            continue;
-        };
-        let parsed = parse_remap_lines(content);
-        let mut defs = Vec::new();
-
-        for (idx, line) in parsed.iter().enumerate() {
-            if let Some(fn_name) = extract_function_name(&line.raw) {
-                let mut summary = None;
-                let mut calls = Vec::new();
-
-                // Cek hingga 3 baris komentar di atas definisi fungsi
-                for back in 1..=3 {
-                    if idx < back {
-                        break;
-                    }
-                    if let Some(ann) = &parsed[idx - back].annotation {
-                        if summary.is_none() && (ann.tag == "explain" || ann.tag == "path") {
-                            let text: String = ann
-                                .segments
-                                .iter()
-                                .map(|s| s.text.as_str())
-                                .collect::<Vec<_>>()
-                                .join(" ");
-                            if !text.is_empty() {
-                                summary = Some(text);
-                            }
-                        }
-                        for seg in &ann.segments {
-                            if seg.kind == "file_link" {
-                                if let Some(target_file) = &seg.file {
-                                    calls.push(RoadmapCall {
-                                        file: target_file.clone(),
-                                        function: target_file
-                                            .split('/')
-                                            .next_back()
-                                            .unwrap_or(target_file)
-                                            .to_string(),
-                                        line: seg.line,
-                                    });
-                                }
-                            }
-                        }
-                    }
-                }
-
-                fn_locations.push(((*path).clone(), fn_name.clone(), line.line_number));
-                defs.push(RoadmapFunction {
-                    name: fn_name,
-                    line: Some(line.line_number),
-                    summary,
-                    calls,
-                });
-            }
-        }
-
-        if !defs.is_empty() {
-            file_defs.push(((*path).clone(), defs));
-        }
-    }
-
-    // Lengkapi relasi pemanggilan fungsi lintas file berdasarkan isi file
-    for (path, defs) in &mut file_defs {
-        let Some(content) = files.get(path) else {
-            continue;
-        };
-        for func in defs.iter_mut() {
-            for (target_file, target_fn, target_line) in &fn_locations {
-                if target_file == path || target_fn == &func.name || target_fn == "main" {
-                    continue;
-                }
-                let call_pattern = format!("{target_fn}(");
-                if content.contains(&call_pattern)
-                    && !func
-                        .calls
-                        .iter()
-                        .any(|c| c.file == *target_file && c.function == *target_fn)
-                {
-                    func.calls.push(RoadmapCall {
-                        file: target_file.clone(),
-                        function: target_fn.clone(),
-                        line: Some(*target_line),
-                    });
-                }
+fn extract_roadmap_json_block(markdown: &str) -> Option<&str> {
+    for marker in ["```remap-roadmap", "```json"] {
+        if let Some(start) = markdown.find(marker) {
+            let after_marker = &markdown[start + marker.len()..];
+            let body_start = after_marker.find('\n').map(|i| i + 1).unwrap_or(0);
+            let body = &after_marker[body_start..];
+            if let Some(end) = body.find("```") {
+                return Some(body[..end].trim());
             }
         }
     }
-
-    let entry = file_defs
-        .iter()
-        .find(|(p, _)| {
-            let l = p.to_lowercase();
-            l.ends_with("main.go")
-                || l.ends_with("main.rs")
-                || l.ends_with("main.py")
-                || l.ends_with("app.tsx")
-                || l.ends_with("index.ts")
-        })
-        .or_else(|| file_defs.first())
-        .map(|(p, _)| p.clone());
-
-    let nodes = file_defs
-        .into_iter()
-        .map(|(file, functions)| RoadmapFileNode { file, functions })
-        .collect();
-
-    RepoRoadmapResponse {
-        source: "auto".to_string(),
-        name: repo_name.to_string(),
-        entry,
-        nodes,
-    }
-}
-
-fn extract_function_name(raw_line: &str) -> Option<String> {
-    let trimmed = raw_line.trim();
-    if trimmed.starts_with("//") || trimmed.starts_with('#') || trimmed.starts_with("/*") {
-        return None;
-    }
-
-    const PREFIXES: [&str; 9] = [
-        "export default async function ",
-        "export default function ",
-        "export async function ",
-        "export function ",
-        "async function ",
-        "function ",
-        "pub async fn ",
-        "pub fn ",
-        "fn ",
-    ];
-
-    for prefix in PREFIXES {
-        if let Some(rest) = trimmed.strip_prefix(prefix) {
-            return take_ident(rest);
-        }
-    }
-
-    if let Some(rest) = trimmed.strip_prefix("func ") {
-        // Go: `func Name(...)` atau `func (r *Type) Name(...)`
-        let rest = rest.trim_start();
-        if rest.starts_with('(') {
-            if let Some(close_idx) = rest.find(')') {
-                return take_ident(&rest[close_idx + 1..]);
-            }
-        }
-        return take_ident(rest);
-    }
-
-    if let Some(rest) = trimmed.strip_prefix("def ") {
-        return take_ident(rest);
-    }
-    if let Some(rest) = trimmed.strip_prefix("async def ") {
-        return take_ident(rest);
-    }
-
     None
-}
-
-fn take_ident(input: &str) -> Option<String> {
-    let ident: String = input
-        .trim_start()
-        .chars()
-        .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
-        .collect();
-    if ident.is_empty() {
-        None
-    } else {
-        Some(ident)
-    }
 }
 
 #[cfg(test)]
@@ -625,50 +463,44 @@ func main() {}
     }
 
     #[test]
-    fn parses_remap_roadmap_manifest_and_auto_fallback() {
-        let mut files = HashMap::new();
-        files.insert(
-            "remap-roadmap.json".to_string(),
-            r#"{
-              "name": "kasir",
-              "entry": "main.go",
-              "nodes": [
-                {
-                  "file": "main.go",
-                  "functions": [
-                    {
-                      "name": "main",
-                      "line": 5,
-                      "summary": "Entry point",
-                      "calls": [{ "file": "stok.go", "function": "CekStok", "line": 3 }]
-                    }
-                  ]
-                }
-              ]
-            }"#
+    fn requires_remap_readme_and_parses_roadmap_block() {
+        let mut files_without = HashMap::new();
+        files_without.insert("main.go".to_string(), "func main() {}".to_string());
+        assert!(!has_remap_readme(&files_without));
+        assert!(extract_repo_roadmap("kasir", &files_without).is_none());
+
+        let mut files_with = HashMap::new();
+        files_with.insert(
+            "remap-readme.md".to_string(),
+            r#"# Roadmap Kasir
+
+```remap-roadmap
+{
+  "name": "kasir",
+  "entry": "main.go",
+  "nodes": [
+    {
+      "file": "main.go",
+      "functions": [
+        {
+          "name": "main",
+          "line": 5,
+          "summary": "Entry point",
+          "calls": [{ "file": "stok.go", "function": "CekStok", "line": 3 }]
+        }
+      ]
+    }
+  ]
+}
+```
+"#
             .to_string(),
         );
 
-        let from_file = extract_repo_roadmap("kasir", &files);
-        assert_eq!(from_file.source, "file");
-        assert_eq!(from_file.entry.as_deref(), Some("main.go"));
-        assert_eq!(from_file.nodes[0].functions[0].calls[0].function, "CekStok");
-
-        let mut auto_files = HashMap::new();
-        auto_files.insert(
-            "main.go".to_string(),
-            "// :x= Titik awal\nfunc main() {\n\tCekStok()\n}\n".to_string(),
-        );
-        auto_files.insert(
-            "stok.go".to_string(),
-            "func CekStok() bool {\n\treturn true\n}\n".to_string(),
-        );
-        let auto = extract_repo_roadmap("kasir", &auto_files);
-        assert_eq!(auto.source, "auto");
-        let main_node = auto.nodes.iter().find(|n| n.file == "main.go").unwrap();
-        assert!(main_node.functions[0]
-            .calls
-            .iter()
-            .any(|c| c.file == "stok.go" && c.function == "CekStok"));
+        assert!(has_remap_readme(&files_with));
+        let roadmap = extract_repo_roadmap("kasir", &files_with).unwrap();
+        assert_eq!(roadmap.source, "remap-readme.md");
+        assert_eq!(roadmap.entry.as_deref(), Some("main.go"));
+        assert_eq!(roadmap.nodes[0].functions[0].calls[0].function, "CekStok");
     }
 }

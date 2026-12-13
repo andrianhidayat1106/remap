@@ -61,6 +61,7 @@ export interface RepoFileNode {
 
 export interface RepoTreeResponse {
   repo: RepoSummary;
+  has_roadmap: boolean;
   tree: RepoFileNode[];
 }
 

@@ -172,18 +172,21 @@ Tambahkan komentar edukatif ke kode ini menggunakan format remap:
 
 ---
 
-## Spesifikasi File `remap-roadmap` (*Code Mapping*)
+## Spesifikasi File `remap-readme.md` (*Code Roadmap*)
 
-Selain komentar anotasi di dalam kode, pengguna atau AI dapat membuat file/script **`remap-roadmap`** (misalnya `remap-roadmap.json` atau `.remap-roadmap`) di dalam folder proyek agar `remap` dapat memetakan hubungan **file ↔ fungsi** secara visual.
+Agar tab **Roadmap** di dalam repository dapat diakses, proyek **wajib memiliki file `remap-readme.md`**. Jika file `remap-readme.md` tidak ada, tab Roadmap tidak dapat dibuka.
 
-### Konsep Kerja `remap-roadmap`
-1. **Deklarasi File & Fungsi:** File `remap-roadmap` mendata file-file utama di proyek beserta daftar fungsi (*symbol*) di dalamnya.
-2. **Pemetaan Pemanggilan Lintas File:** Setiap fungsi dapat mencantumkan fungsi lain yang dipanggilnya beserta asal filenya (misal `main.go:main()` memanggil `handlers/checkout.go:Checkout()` lalu `handlers/stok.go:CekStok()`).
-3. **Tampilan Roadmap di Dalam Repo:** Di halaman detail repository (`/repository/:id`), tersedia pilihan tampilan **Code | Roadmap**.
-4. **Klik Langsung ke Halaman Kode:** Ketika pengguna mengklik node fungsi atau file di tampilan **Roadmap**, `remap` otomatis membuka file tujuan dan menyorot baris fungsi tersebut di **Code Viewer**.
+### Konsep Kerja `remap-readme.md`
+1. **Deklarasi File & Fungsi:** Di dalam `remap-readme.md`, pengguna atau AI menuliskan blok kode ```` ```remap-roadmap ```` (berisi JSON) yang mendata file-file utama serta fungsi di dalamnya.
+2. **Pemetaan Relasi Lintas File:** Setiap fungsi mencantumkan fungsi lain yang dipanggilnya beserta asal filenya.
+3. **Tampilan Graph Interaktif (Kotak + Garis + Zoom):** Di halaman `/repository/:id` → tab **Roadmap**, `remap` menampilkan kotak-kotak file yang saling terhubung dengan garis panah, mendukung **Zoom In / Zoom Out / Pan / Fit View**.
+4. **Expand & Klik Langsung ke Kode:** Kotak file dapat dibuka untuk melihat fungsi di dalamnya dan ke mana fungsi tersebut memanggil; klik fungsi/relasi langsung membuka halaman **Code Viewer** pada file & baris tujuan.
 
-Contoh struktur `remap-roadmap.json`:
-```json
+Contoh isi `remap-readme.md`:
+````markdown
+# Roadmap Proyek
+
+```remap-roadmap
 {
   "name": "go-kasir-api",
   "entry": "main.go",
@@ -217,6 +220,7 @@ Contoh struktur `remap-roadmap.json`:
   ]
 }
 ```
+````
 
 ---
 

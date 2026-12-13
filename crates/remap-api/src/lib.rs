@@ -501,7 +501,13 @@ async fn repo_roadmap_handler(
     let files = state.repo_files.read().await;
     let empty_map = HashMap::new();
     let repo_files = files.get(&id).unwrap_or(&empty_map);
-    Ok(Json(remap_core::extract_repo_roadmap(&repo.name, repo_files)))
+    let roadmap = remap_core::extract_repo_roadmap(&repo.name, repo_files).ok_or_else(|| {
+        api_error(
+            StatusCode::NOT_FOUND,
+            "File remap-readme.md tidak ditemukan atau format remap-roadmap tidak valid.",
+        )
+    })?;
+    Ok(Json(roadmap))
 }
 
 async fn repo_tree_handler(
@@ -520,13 +526,17 @@ async fn repo_tree_handler(
         .ok_or_else(|| api_error(StatusCode::NOT_FOUND, "Repository tidak ditemukan."))?;
 
     let files = state.repo_files.read().await;
-    let paths: Vec<String> = files
-        .get(&id)
-        .map(|m| m.keys().cloned().collect())
-        .unwrap_or_default();
+    let empty_map = HashMap::new();
+    let repo_files = files.get(&id).unwrap_or(&empty_map);
+    let has_roadmap = remap_core::has_remap_readme(repo_files);
+    let paths: Vec<String> = repo_files.keys().cloned().collect();
 
     let tree = build_file_tree(&paths);
-    Ok(Json(RepoTreeResponse { repo, tree }))
+    Ok(Json(RepoTreeResponse {
+        repo,
+        has_roadmap,
+        tree,
+    }))
 }
 
 async fn repo_file_handler(
