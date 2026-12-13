@@ -110,7 +110,7 @@ export default function HomePage({
   function getDotClass(day: DailyActivityDot): string {
     const count = getDotCount(day);
     if (count === 0) {
-      return "bg-default-200/75 border border-border/50";
+      return "bg-black/8 dark:bg-white/10 border border-black/5 dark:border-white/10";
     }
 
     const isUploadDay =
@@ -262,8 +262,8 @@ export default function HomePage({
 
           <Card.Content className="space-y-4">
             <div className="overflow-x-auto pb-1">
-              <div className="inline-flex flex-col gap-1.5 min-w-full">
-                <div className="flex gap-1 text-[10px] text-muted pl-1">
+              <div className="w-full flex flex-col gap-1.5 min-w-[640px]">
+                <div className="w-full flex gap-1 text-[10px] text-muted">
                   {weeks.map((week, wIdx) => {
                     const firstDay = week[0];
                     const monthNum = firstDay
@@ -275,28 +275,28 @@ export default function HomePage({
                       : 0;
                     const showLabel = wIdx === 0 || monthNum !== prevMonthNum;
                     return (
-                      <div key={wIdx} className="w-3 shrink-0">
+                      <div key={wIdx} className="flex-1 min-w-0 text-center">
                         {showLabel ? MONTH_ABBR[monthNum - 1] ?? "" : ""}
                       </div>
                     );
                   })}
                 </div>
 
-                <div className="flex gap-1">
+                <div className="w-full flex gap-1">
                   {weeks.map((week, wIdx) => (
-                    <div key={wIdx} className="flex flex-col gap-1">
+                    <div key={wIdx} className="flex-1 min-w-0 flex flex-col gap-1">
                       {week.map((day) => {
                         const isSelected = selectedDay?.date === day.date;
                         return (
                           <motion.button
                             key={day.date}
                             type="button"
-                            whileHover={{ scale: 1.35 }}
+                            whileHover={{ scale: 1.3 }}
                             whileTap={{ scale: 0.95 }}
                             onMouseEnter={() => setSelectedDay(day)}
                             onClick={() => setSelectedDay(day)}
                             title={`${day.label}: ${day.explanation_updates} penjelasan, ${day.repo_uploads} upload`}
-                            className={`w-3 h-3 rounded-full cursor-pointer ${getDotClass(
+                            className={`w-full aspect-square max-w-[14px] mx-auto rounded-full cursor-pointer ${getDotClass(
                               day
                             )} ${
                               isSelected ? "ring-2 ring-foreground" : ""
@@ -313,7 +313,7 @@ export default function HomePage({
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3 border-t border-border text-xs">
               <div className="flex flex-wrap items-center gap-4 text-muted">
                 <span className="flex items-center gap-1.5">
-                  <span className="w-2.5 h-2.5 rounded-full bg-default-200/75 border border-border/50 inline-block" />
+                  <span className="w-2.5 h-2.5 rounded-full bg-black/8 dark:bg-white/10 border border-black/5 dark:border-white/10 inline-block" />
                   0
                 </span>
                 <span className="flex items-center gap-1.5">
