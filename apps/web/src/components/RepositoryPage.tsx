@@ -72,9 +72,16 @@ const BINARY_EXTENSIONS = new Set([
   ".dylib",
 ]);
 
-const MAX_FILE_BYTES = 200 * 1024;
-const MAX_TOTAL_BYTES = 10 * 1024 * 1024;
-const MAX_FILES_COUNT = 250;
+const MAX_FILE_BYTES = 512 * 1024;
+const MAX_ROADMAP_FILE_BYTES = 2 * 1024 * 1024;
+const MAX_TOTAL_BYTES = 20 * 1024 * 1024;
+const MAX_FILES_COUNT = 500;
+
+const ROADMAP_NAMES = new Set([
+  "remap-readme.md",
+  "remap-roadmap.md",
+  "remap-roadmap.json",
+]);
 
 export default function RepositoryPage({
   repos,
@@ -124,7 +131,9 @@ export default function RepositoryPage({
       ) {
         continue;
       }
-      if (file.size > MAX_FILE_BYTES) {
+      const isRoadmapFile = ROADMAP_NAMES.has(lowerName);
+      const sizeLimit = isRoadmapFile ? MAX_ROADMAP_FILE_BYTES : MAX_FILE_BYTES;
+      if (file.size > sizeLimit) {
         continue;
       }
       if (
@@ -295,6 +304,15 @@ export default function RepositoryPage({
                         ? `${uploadedFiles.length} file (${repoName})`
                         : "Belum dipilih"}
                     </span>
+                    {uploadedFiles.some((f) =>
+                      ROADMAP_NAMES.has(
+                        (f.path.split("/").pop() ?? f.path).toLowerCase()
+                      )
+                    ) && (
+                      <Chip size="sm" variant="soft" color="success">
+                        Roadmap terdeteksi
+                      </Chip>
+                    )}
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
