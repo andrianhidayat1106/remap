@@ -1,6 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { Alert, Button, Card, Chip } from "@heroui/react";
+import {
+  LuTriangleAlert,
+  LuArrowLeft,
+  LuBookOpen,
+  LuChevronDown,
+  LuChevronRight,
+  LuCompass,
+  LuExternalLink,
+  LuLightbulb,
+  LuSparkles,
+  LuTag,
+  LuUndo2,
+} from "react-icons/lu";
 import { ROUTES } from "../routes";
 import {
   ParsedAnnotationTag,
@@ -8,6 +21,7 @@ import {
   RepoFileNode,
   RepoTreeResponse,
 } from "../types";
+import { getFileIcon, getFolderIcon } from "../utils/fileIcons";
 
 interface RepoDetailPageProps {
   apiBaseUrl: string;
@@ -43,31 +57,37 @@ function getAnnotationStyle(tag: ParsedAnnotationTag["tag"]) {
       return {
         rowBg: "bg-amber-500/10 border-l-2 border-amber-400",
         badgeClass: "bg-amber-500/20 text-amber-300",
+        Icon: LuTriangleAlert,
       };
     case "why":
       return {
         rowBg: "bg-indigo-500/10 border-l-2 border-indigo-400",
         badgeClass: "bg-indigo-500/20 text-indigo-300",
+        Icon: LuLightbulb,
       };
     case "concept":
       return {
         rowBg: "bg-emerald-500/10 border-l-2 border-emerald-400",
         badgeClass: "bg-emerald-500/20 text-emerald-300",
+        Icon: LuBookOpen,
       };
     case "path":
       return {
         rowBg: "bg-purple-500/10 border-l-2 border-purple-400",
         badgeClass: "bg-purple-500/20 text-purple-300",
+        Icon: LuCompass,
       };
     case "category":
       return {
         rowBg: "bg-slate-500/10 border-l-2 border-slate-400",
         badgeClass: "bg-slate-500/20 text-slate-300",
+        Icon: LuTag,
       };
     default:
       return {
         rowBg: "bg-sky-500/10 border-l-2 border-sky-400",
         badgeClass: "bg-sky-500/20 text-sky-300",
+        Icon: LuSparkles,
       };
   }
 }
@@ -164,7 +184,6 @@ export default function RepoDetailPage({
   }, [fileContent, highlightLine]);
 
   function openFile(targetPath: string, targetLine: number | null = null) {
-    // Cocokkan path persis atau berdasarkan suffix/basename di tree
     const resolved =
       allFilePaths.find((p) => p === targetPath) ??
       allFilePaths.find((p) => p.endsWith(`/${targetPath}`)) ??
@@ -175,7 +194,6 @@ export default function RepoDetailPage({
       setHistoryStack((prev) => [...prev, selectedPath]);
     }
 
-    // Pastikan folder induknya terbuka di sidebar
     const parts = resolved.split("/");
     if (parts.length > 1) {
       setExpandedFolders((prev) => {
@@ -226,16 +244,28 @@ export default function RepoDetailPage({
             onClick={() =>
               isFolder ? toggleFolder(node.path) : openFile(node.path, null)
             }
-            style={{ paddingLeft: `${depth * 14 + 10}px` }}
-            className={`w-full text-left py-1.5 pr-3 rounded-lg text-xs flex items-center gap-2 transition-colors cursor-pointer ${
+            style={{ paddingLeft: `${depth * 14 + 8}px` }}
+            className={`w-full text-left py-1.5 pr-2.5 rounded-lg text-xs flex items-center gap-1.5 transition-colors cursor-pointer ${
               isSelected
                 ? "bg-accent text-accent-foreground font-medium"
                 : "hover:bg-default/60 text-foreground"
             }`}
           >
-            <span className="shrink-0 opacity-75">
-              {isFolder ? (isExpanded ? "▾" : "▸") : "📄"}
-            </span>
+            {isFolder ? (
+              <>
+                {isExpanded ? (
+                  <LuChevronDown className="w-3.5 h-3.5 shrink-0 text-muted" />
+                ) : (
+                  <LuChevronRight className="w-3.5 h-3.5 shrink-0 text-muted" />
+                )}
+                {getFolderIcon(isExpanded)}
+              </>
+            ) : (
+              <>
+                <span className="w-3.5 shrink-0" />
+                {getFileIcon(node.name)}
+              </>
+            )}
             <span className="truncate">{node.name}</span>
           </button>
 
@@ -255,7 +285,8 @@ export default function RepoDetailPage({
           variant="secondary"
           onPress={() => navigate(ROUTES.REPOSITORY)}
         >
-          ← Kembali ke Repository
+          <LuArrowLeft className="w-3.5 h-3.5" />
+          <span>Kembali</span>
         </Button>
         <Alert status="danger">
           <Alert.Indicator />
@@ -268,7 +299,7 @@ export default function RepoDetailPage({
   }
 
   if (!treeData) {
-    return <p className="text-sm text-muted">Memuat struktur repository...</p>;
+    return <p className="text-sm text-muted">Memuat...</p>;
   }
 
   const parsedLines = fileContent?.parsed_lines ?? [];
@@ -277,30 +308,30 @@ export default function RepoDetailPage({
     <div className="space-y-4">
       {/* Header Repo Detail */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3 flex-wrap">
+        <div className="flex items-center gap-2.5 flex-wrap">
           <Button
             size="sm"
             variant="secondary"
+            isIconOnly
+            aria-label="Kembali ke Repository"
             onPress={() => navigate(ROUTES.REPOSITORY)}
           >
-            ← Kembali
+            <LuArrowLeft className="w-4 h-4" />
           </Button>
           {historyStack.length > 0 && (
             <Button size="sm" variant="secondary" onPress={handleBackFile}>
-              ↩ File Sebelumnya
+              <LuUndo2 className="w-3.5 h-3.5" />
+              <span>Sebelumnya</span>
             </Button>
           )}
-          <div>
-            <div className="flex items-center gap-2">
-              <h3 className="text-base font-semibold">{treeData.repo.title}</h3>
-              <code className="text-xs px-1.5 py-0.5 rounded bg-default/60 text-muted">
-                {treeData.repo.name}
-              </code>
-              <Chip size="sm" variant="soft" color="accent">
-                {treeData.repo.language}
-              </Chip>
-            </div>
-            <p className="text-xs text-muted">{treeData.repo.description}</p>
+          <div className="flex items-center gap-2">
+            <h3 className="text-base font-semibold">{treeData.repo.title}</h3>
+            <code className="text-xs px-1.5 py-0.5 rounded bg-default/60 text-muted">
+              {treeData.repo.name}
+            </code>
+            <Chip size="sm" variant="soft" color="accent">
+              {treeData.repo.language}
+            </Chip>
           </div>
         </div>
 
@@ -309,30 +340,33 @@ export default function RepoDetailPage({
         </Chip>
       </div>
 
-      {/* GitHub-like File Tree + Code Viewer */}
+      {/* VS Code / GitHub-like File Tree + Code Viewer */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-        {/* Sidebar File & Folder */}
         <Card className="lg:col-span-4 xl:col-span-3">
           <Card.Header className="pb-2">
-            <Card.Title className="text-sm">Files</Card.Title>
+            <Card.Title className="text-xs uppercase tracking-wider text-muted">
+              Explorer
+            </Card.Title>
           </Card.Header>
-          <Card.Content className="p-2 max-h-[560px] overflow-y-auto space-y-0.5">
+          <Card.Content className="p-2 max-h-[580px] overflow-y-auto space-y-0.5">
             {treeData.tree.length === 0 ? (
-              <p className="text-xs text-muted p-2">Tidak ada file.</p>
+              <p className="text-xs text-muted p-2">Kosong</p>
             ) : (
               renderNodes(treeData.tree)
             )}
           </Card.Content>
         </Card>
 
-        {/* UI Code Viewer */}
         <Card className="lg:col-span-8 xl:col-span-9 overflow-hidden">
-          <Card.Header className="border-b border-border py-3 px-4 flex flex-row items-center justify-between gap-2">
-            <code className="text-xs font-medium">
-              {selectedPath ?? "Pilih file di sebelah kiri"}
-            </code>
+          <Card.Header className="border-b border-border py-2.5 px-4 flex flex-row items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              {selectedPath && getFileIcon(selectedPath)}
+              <code className="text-xs font-medium truncate">
+                {selectedPath ?? "Pilih file"}
+              </code>
+            </div>
             {fileContent && (
-              <span className="text-xs text-muted">
+              <span className="text-xs text-muted shrink-0">
                 {fileContent.lines_count} baris
               </span>
             )}
@@ -340,11 +374,9 @@ export default function RepoDetailPage({
 
           <Card.Content className="p-0">
             {loadingFile ? (
-              <p className="text-xs text-muted p-4">Memuat isi file...</p>
+              <p className="text-xs text-muted p-4">Memuat...</p>
             ) : !fileContent ? (
-              <p className="text-xs text-muted p-4">
-                Pilih file dari sidebar untuk melihat kode.
-              </p>
+              <p className="text-xs text-muted p-4">Pilih file di Explorer.</p>
             ) : (
               <div className="overflow-x-auto bg-[#0d1117] text-[#e6edf3] font-mono text-xs leading-6 py-3">
                 <table className="w-full border-collapse">
@@ -353,6 +385,7 @@ export default function RepoDetailPage({
                       const isTarget = highlightLine === line.line_number;
                       const ann = line.annotation;
                       const style = ann ? getAnnotationStyle(ann.tag) : null;
+                      const AnnIcon = style?.Icon;
 
                       return (
                         <tr
@@ -375,8 +408,9 @@ export default function RepoDetailPage({
                             {ann ? (
                               <div className="flex flex-wrap items-center gap-1.5 py-0.5 font-sans">
                                 <span
-                                  className={`px-1.5 py-0.5 rounded text-[10px] font-semibold uppercase tracking-wide ${style?.badgeClass}`}
+                                  className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold uppercase tracking-wide ${style?.badgeClass}`}
                                 >
+                                  {AnnIcon && <AnnIcon className="w-3 h-3" />}
                                   {ann.label}
                                 </span>
                                 {ann.segments.map((seg, sIdx) => {
@@ -388,9 +422,11 @@ export default function RepoDetailPage({
                                         onClick={() =>
                                           openFile(seg.file!, seg.line)
                                         }
-                                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-sky-500/20 hover:bg-sky-500/35 text-sky-300 font-mono text-[11px] underline decoration-sky-400/60 cursor-pointer"
+                                        className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-sky-500/20 hover:bg-sky-500/35 text-sky-300 font-mono text-[11px] cursor-pointer"
                                       >
-                                        📄 {seg.text} ↗
+                                        {getFileIcon(seg.file)}
+                                        <span>{seg.text}</span>
+                                        <LuExternalLink className="w-3 h-3" />
                                       </button>
                                     );
                                   }
@@ -411,9 +447,10 @@ export default function RepoDetailPage({
                                         href={seg.text}
                                         target="_blank"
                                         rel="noreferrer"
-                                        className="text-sky-300 underline"
+                                        className="inline-flex items-center gap-1 text-sky-300 underline"
                                       >
-                                        {seg.text} ↗
+                                        <span>{seg.text}</span>
+                                        <LuExternalLink className="w-3 h-3" />
                                       </a>
                                     );
                                   }

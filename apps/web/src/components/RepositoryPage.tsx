@@ -10,6 +10,19 @@ import {
   Label,
   TextField,
 } from "@heroui/react";
+import {
+  LuCode,
+  LuFileCode2,
+  LuFolderGit2,
+  LuFolderOpen,
+  LuFolderPlus,
+  LuMessageSquareText,
+  LuPencil,
+  LuPin,
+  LuPinOff,
+  LuTrash2,
+  LuX,
+} from "react-icons/lu";
 import { repoDetailPath } from "../routes";
 import {
   CreateRepoRequest,
@@ -129,7 +142,7 @@ export default function RepositoryPage({
         totalBytes += content.length;
         parsedFiles.push({ path: relativePath, content });
       } catch {
-        // Lewati file yang tidak bisa dibaca sebagai teks
+        // Lewati file non-teks
       }
     }
 
@@ -142,7 +155,7 @@ export default function RepositoryPage({
 
     setUploadedFiles(parsedFiles);
     if (parsedFiles.length === 0) {
-      setError("Folder tidak memiliki file teks/kode yang dapat dibaca.");
+      setError("Folder tidak memiliki file kode yang dapat dibaca.");
     }
   }
 
@@ -151,7 +164,7 @@ export default function RepositoryPage({
     setError(null);
 
     if (uploadedFiles.length === 0) {
-      setError("Silakan pilih folder repository terlebih dahulu.");
+      setError("Pilih folder terlebih dahulu.");
       return;
     }
 
@@ -194,41 +207,47 @@ export default function RepositoryPage({
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       {/* Header Aksi */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h3 className="text-base font-semibold">Repository Saya</h3>
-          <p className="text-xs text-muted">
-            Kelola repository per akun. Klik repository untuk melihat struktur file & kode ala GitHub.
-          </p>
+        <div className="flex items-center gap-2.5">
+          <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-violet-500 to-fuchsia-500 text-white flex items-center justify-center">
+            <LuFolderGit2 className="w-4 h-4" />
+          </div>
+          <h3 className="text-base font-semibold">Repository</h3>
+          <Chip size="sm" variant="soft" color="accent">
+            {repos.length}
+          </Chip>
         </div>
 
-        <div className="flex items-center gap-3">
-          <Chip size="sm" variant="soft" color="accent">
-            {repos.length} Repository
-          </Chip>
-          <Button
-            size="sm"
-            variant={showAddForm ? "secondary" : "primary"}
-            onPress={() => {
-              setShowAddForm((prev) => !prev);
-              setError(null);
-            }}
-          >
-            {showAddForm ? "Tutup Form" : "+ Tambah Repo (Folder)"}
-          </Button>
-        </div>
+        <Button
+          size="sm"
+          variant={showAddForm ? "secondary" : "primary"}
+          onPress={() => {
+            setShowAddForm((prev) => !prev);
+            setError(null);
+          }}
+        >
+          {showAddForm ? (
+            <>
+              <LuX className="w-3.5 h-3.5" />
+              <span>Tutup</span>
+            </>
+          ) : (
+            <>
+              <LuFolderPlus className="w-3.5 h-3.5" />
+              <span>Tambah Repo</span>
+            </>
+          )}
+        </Button>
       </div>
 
-      {/* Form Tambah Repository dari Folder */}
+      {/* Form Tambah Repository */}
       {showAddForm && (
-        <Card>
-          <Card.Header>
-            <Card.Title>Tambah Repository Baru</Card.Title>
-            <Card.Description>
-              Pilih folder proyek di perangkatmu. Nama Repo akan terisi otomatis dari nama folder tersebut.
-            </Card.Description>
+        <Card className="border border-indigo-500/25">
+          <Card.Header className="flex flex-row items-center gap-2">
+            <LuFolderPlus className="w-4 h-4 text-indigo-500" />
+            <Card.Title className="text-sm">Upload Folder Repository</Card.Title>
           </Card.Header>
 
           <Card.Content className="space-y-4">
@@ -242,33 +261,29 @@ export default function RepositoryPage({
             )}
 
             <Form onSubmit={handleCreateSubmit} className="space-y-4">
-              <div className="space-y-1.5">
-                <label className="text-sm font-medium block">
-                  Folder Repository
-                </label>
-                <div className="flex flex-wrap items-center gap-3">
-                  <input
-                    ref={folderInputRef}
-                    type="file"
-                    multiple
-                    webkitdirectory=""
-                    onChange={handleFolderChange}
-                    className="hidden"
-                  />
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    onPress={() => folderInputRef.current?.click()}
-                  >
-                    Pilih Folder Repo...
-                  </Button>
-                  <span className="text-xs text-muted">
-                    {uploadedFiles.length > 0
-                      ? `${uploadedFiles.length} file siap di-upload dari folder "${repoName}"`
-                      : "Belum ada folder dipilih"}
-                  </span>
-                </div>
+              <div className="flex flex-wrap items-center gap-3">
+                <input
+                  ref={folderInputRef}
+                  type="file"
+                  multiple
+                  webkitdirectory=""
+                  onChange={handleFolderChange}
+                  className="hidden"
+                />
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onPress={() => folderInputRef.current?.click()}
+                >
+                  <LuFolderOpen className="w-4 h-4 text-amber-500" />
+                  <span>Pilih Folder</span>
+                </Button>
+                <span className="text-xs text-muted">
+                  {uploadedFiles.length > 0
+                    ? `${uploadedFiles.length} file (${repoName})`
+                    : "Belum dipilih"}
+                </span>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -288,8 +303,8 @@ export default function RepositoryPage({
                   value={repoName}
                   onChange={setRepoName}
                 >
-                  <Label>Nama Repo (dari folder)</Label>
-                  <Input placeholder="Otomatis dari nama folder" />
+                  <Label>Nama Repo</Label>
+                  <Input placeholder="Otomatis dari folder" />
                 </TextField>
               </div>
 
@@ -298,8 +313,8 @@ export default function RepositoryPage({
                 value={description}
                 onChange={setDescription}
               >
-                <Label>Deskripsi (Opsional)</Label>
-                <Input placeholder="Ringkasan singkat isi repository" />
+                <Label>Deskripsi</Label>
+                <Input placeholder="Opsional" />
               </TextField>
 
               <div className="flex justify-end gap-2">
@@ -311,7 +326,7 @@ export default function RepositoryPage({
                   Batal
                 </Button>
                 <Button type="submit" isPending={submitting}>
-                  Simpan Repository
+                  Simpan
                 </Button>
               </div>
             </Form>
@@ -322,11 +337,11 @@ export default function RepositoryPage({
       {/* List Repository */}
       {repos.length === 0 ? (
         <Card>
-          <Card.Content className="p-8 text-center space-y-2">
-            <p className="font-medium text-sm">Belum ada repository di akun ini</p>
-            <p className="text-xs text-muted">
-              Klik tombol &ldquo;+ Tambah Repo (Folder)&rdquo; untuk meng-upload folder proyek pertamamu.
-            </p>
+          <Card.Content className="p-10 text-center space-y-3">
+            <div className="w-11 h-11 rounded-full bg-default/60 mx-auto flex items-center justify-center text-muted">
+              <LuFolderGit2 className="w-5 h-5" />
+            </div>
+            <p className="font-medium text-sm">Belum ada repository</p>
           </Card.Content>
         </Card>
       ) : (
@@ -391,45 +406,62 @@ export default function RepositoryPage({
                           </Chip>
                           {repo.pinned && (
                             <Chip size="sm" variant="soft" color="accent">
-                              Pinned
+                              <LuPin className="w-3 h-3" />
                             </Chip>
                           )}
                         </div>
-                        <p className="text-xs text-muted">{repo.description}</p>
-                        <p className="text-xs text-muted">
-                          {repo.files_count} file • {repo.annotations_count} anotasi •
-                          Di-upload {repo.uploaded_at}
-                        </p>
+                        <div className="flex items-center gap-4 text-xs text-muted">
+                          <span className="inline-flex items-center gap-1">
+                            <LuFileCode2 className="w-3.5 h-3.5 text-sky-500" />
+                            {repo.files_count}
+                          </span>
+                          <span className="inline-flex items-center gap-1">
+                            <LuMessageSquareText className="w-3.5 h-3.5 text-violet-500" />
+                            {repo.annotations_count}
+                          </span>
+                          <span>{repo.uploaded_at}</span>
+                        </div>
                       </div>
 
-                      <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                      <div className="flex items-center gap-1.5 shrink-0">
                         <Button
                           size="sm"
                           variant="primary"
                           onPress={() => navigate(repoDetailPath(repo.id))}
                         >
-                          Buka Code
+                          <LuCode className="w-3.5 h-3.5" />
+                          <span>Code</span>
                         </Button>
                         <Button
                           size="sm"
-                          variant="secondary"
+                          isIconOnly
+                          variant={repo.pinned ? "primary" : "secondary"}
+                          aria-label={repo.pinned ? "Unpin" : "Pin"}
                           onPress={() => onTogglePin(repo.id)}
                         >
-                          {repo.pinned ? "Unpin" : "Pin"}
+                          {repo.pinned ? (
+                            <LuPinOff className="w-3.5 h-3.5" />
+                          ) : (
+                            <LuPin className="w-3.5 h-3.5" />
+                          )}
                         </Button>
                         <Button
                           size="sm"
+                          isIconOnly
                           variant="secondary"
+                          aria-label="Edit"
                           onPress={() => startEdit(repo)}
                         >
-                          Edit
+                          <LuPencil className="w-3.5 h-3.5" />
                         </Button>
                         <Button
                           size="sm"
+                          isIconOnly
                           variant="danger-soft"
+                          aria-label="Hapus"
                           onPress={() => onDeleteRepo(repo.id)}
                         >
-                          Hapus
+                          <LuTrash2 className="w-3.5 h-3.5" />
                         </Button>
                       </div>
                     </div>

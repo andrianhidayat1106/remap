@@ -1,6 +1,19 @@
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Button, Card, Chip, Tabs } from "@heroui/react";
+import {
+  LuActivity,
+  LuCalendarDays,
+  LuFileCode2,
+  LuFolderGit2,
+  LuHistory,
+  LuMessageSquareText,
+  LuPin,
+  LuPinOff,
+  LuPlus,
+  LuSparkles,
+  LuUpload,
+} from "react-icons/lu";
 import { repoDetailPath } from "../routes";
 import {
   DailyActivityDot,
@@ -45,7 +58,7 @@ export default function HomePage({
   const navigate = useNavigate();
   const [filter, setFilter] = useState<ProductivityFilter>("all");
   const [selectedDay, setSelectedDay] = useState<DailyActivityDot | null>(
-    dailyActivity[dailyActivity.length - 1] ?? null
+    dailyActivity[0] ?? null
   );
   const [pinningId, setPinningId] = useState<string | null>(null);
 
@@ -63,7 +76,6 @@ export default function HomePage({
     [repos]
   );
 
-  // Kelompokkan 365 hari menjadi kolom mingguan (7 baris per minggu)
   const weeks = useMemo(() => {
     const cols: DailyActivityDot[][] = [];
     for (let i = 0; i < dailyActivity.length; i += 7) {
@@ -81,6 +93,13 @@ export default function HomePage({
     [dailyActivity]
   );
 
+  const yearRangeLabel = useMemo(() => {
+    if (dailyActivity.length === 0) return "2026-2027";
+    const startY = dailyActivity[0].date.slice(0, 4);
+    const endY = dailyActivity[dailyActivity.length - 1].date.slice(0, 4);
+    return startY === endY ? startY : `${startY}-${endY}`;
+  }, [dailyActivity]);
+
   function getDotCount(day: DailyActivityDot): number {
     if (filter === "explanations") return day.explanation_updates;
     if (filter === "uploads") return day.repo_uploads;
@@ -97,14 +116,12 @@ export default function HomePage({
       filter === "uploads" || (filter === "all" && day.repo_uploads > 0);
 
     if (isUploadDay) {
-      return count >= 4
-        ? "bg-success"
-        : "bg-success/75";
+      return count >= 4 ? "bg-emerald-500" : "bg-emerald-400";
     }
 
-    if (count >= 5) return "bg-accent";
-    if (count >= 3) return "bg-accent/75";
-    return "bg-accent/45";
+    if (count >= 5) return "bg-indigo-500";
+    if (count >= 3) return "bg-sky-500";
+    return "bg-sky-400";
   }
 
   async function handlePinClick(repoId: string) {
@@ -117,57 +134,78 @@ export default function HomePage({
   }
 
   return (
-    <div className="space-y-8">
-      {/* Ringkasan Singkat */}
+    <div className="space-y-6">
+      {/* Stat Cards Colorful */}
       <section className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <Card>
+        <Card className="border border-violet-500/20">
           <Card.Content className="p-4 flex items-center justify-between">
-            <div>
-              <p className="text-xs text-muted">Total Repository</p>
-              <p className="text-2xl font-bold">{repos.length}</p>
-            </div>
-            <Chip size="sm" variant="soft" color="default">
-              {pinnedCount} di-pin
-            </Chip>
-          </Card.Content>
-        </Card>
-
-        <Card>
-          <Card.Content className="p-4 flex items-center justify-between">
-            <div>
-              <p className="text-xs text-muted">Total Penjelasan</p>
-              <p className="text-2xl font-bold">{totalAnnotations}</p>
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-violet-500 to-fuchsia-500 text-white flex items-center justify-center shadow-sm">
+                <LuFolderGit2 className="w-5 h-5" />
+              </div>
+              <div>
+                <p className="text-xs text-muted">Repository</p>
+                <p className="text-2xl font-bold">{repos.length}</p>
+              </div>
             </div>
             <Chip size="sm" variant="soft" color="accent">
-              Tag :x= / :!=
+              <LuPin className="w-3 h-3" />
+              <span>{pinnedCount}</span>
             </Chip>
           </Card.Content>
         </Card>
 
-        <Card>
+        <Card className="border border-sky-500/20">
           <Card.Content className="p-4 flex items-center justify-between">
-            <div>
-              <p className="text-xs text-muted">Aktivitas 1 Tahun</p>
-              <p className="text-2xl font-bold">{totalYearActivity}</p>
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-sky-500 to-cyan-400 text-white flex items-center justify-center shadow-sm">
+                <LuSparkles className="w-5 h-5" />
+              </div>
+              <div>
+                <p className="text-xs text-muted">Penjelasan</p>
+                <p className="text-2xl font-bold">{totalAnnotations}</p>
+              </div>
+            </div>
+            <Chip size="sm" variant="soft" color="default">
+              :x= / :!=
+            </Chip>
+          </Card.Content>
+        </Card>
+
+        <Card className="border border-emerald-500/20">
+          <Card.Content className="p-4 flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-400 text-white flex items-center justify-center shadow-sm">
+                <LuCalendarDays className="w-5 h-5" />
+              </div>
+              <div>
+                <p className="text-xs text-muted">Aktivitas {yearRangeLabel}</p>
+                <p className="text-2xl font-bold">{totalYearActivity}</p>
+              </div>
             </div>
             <Chip size="sm" variant="soft" color="success">
-              Sejak {accountCreatedAt}
+              {accountCreatedAt}
             </Chip>
           </Card.Content>
         </Card>
       </section>
 
-      {/* Grafik Productivity Ringkas 1 Tahun (Titik-Titik Harian) */}
+      {/* Grafik Productivity (2026-2027 sejak akun dibuat) */}
       <section>
         <Card>
-          <Card.Header className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-            <div>
-              <Card.Title>
-                Grafik Productivity (1 Tahun • Sejak {accountCreatedAt})
-              </Card.Title>
-              <Card.Description>
-                Ringkasan titik harian update penjelasan kode & upload repository selama 1 tahun terakhir.
-              </Card.Description>
+          <Card.Header className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-indigo-500 to-sky-500 text-white flex items-center justify-center">
+                <LuActivity className="w-4 h-4" />
+              </div>
+              <div>
+                <Card.Title className="text-sm">
+                  Productivity {yearRangeLabel}
+                </Card.Title>
+                <Card.Description className="text-xs">
+                  Mulai {accountCreatedAt}
+                </Card.Description>
+              </div>
             </div>
 
             <Tabs
@@ -181,11 +219,11 @@ export default function HomePage({
                     <Tabs.Indicator />
                   </Tabs.Tab>
                   <Tabs.Tab id="explanations">
-                    Update Penjelasan
+                    Penjelasan
                     <Tabs.Indicator />
                   </Tabs.Tab>
                   <Tabs.Tab id="uploads">
-                    Upload Repo
+                    Upload
                     <Tabs.Indicator />
                   </Tabs.Tab>
                 </Tabs.List>
@@ -194,10 +232,8 @@ export default function HomePage({
           </Card.Header>
 
           <Card.Content className="space-y-4">
-            {/* Compact 53-Week Dot Grid */}
             <div className="overflow-x-auto pb-1">
               <div className="inline-flex flex-col gap-1.5 min-w-full">
-                {/* Label Bulan */}
                 <div className="flex gap-1 text-[10px] text-muted pl-1">
                   {weeks.map((week, wIdx) => {
                     const firstDay = week[0];
@@ -217,7 +253,6 @@ export default function HomePage({
                   })}
                 </div>
 
-                {/* Titik Harian (53 kolom x 7 baris) */}
                 <div className="flex gap-1">
                   {weeks.map((week, wIdx) => (
                     <div key={wIdx} className="flex flex-col gap-1">
@@ -229,7 +264,7 @@ export default function HomePage({
                             type="button"
                             onMouseEnter={() => setSelectedDay(day)}
                             onClick={() => setSelectedDay(day)}
-                            title={`${day.label}: ${day.explanation_updates} update penjelasan, ${day.repo_uploads} upload repo`}
+                            title={`${day.label}: ${day.explanation_updates} penjelasan, ${day.repo_uploads} upload`}
                             className={`w-3 h-3 rounded-full transition-transform cursor-pointer ${getDotClass(
                               day
                             )} ${
@@ -246,28 +281,27 @@ export default function HomePage({
               </div>
             </div>
 
-            {/* Legenda + Detail Titik Terpilih */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3 border-t border-border text-xs">
               <div className="flex flex-wrap items-center gap-4 text-muted">
                 <span className="flex items-center gap-1.5">
                   <span className="w-2.5 h-2.5 rounded-full bg-default-200/70 border border-border/60 inline-block" />
-                  Kosong
+                  0
                 </span>
                 <span className="flex items-center gap-1.5">
-                  <span className="w-2.5 h-2.5 rounded-full bg-accent inline-block" />
-                  Update penjelasan
+                  <span className="w-2.5 h-2.5 rounded-full bg-sky-500 inline-block" />
+                  Penjelasan
                 </span>
                 <span className="flex items-center gap-1.5">
-                  <span className="w-2.5 h-2.5 rounded-full bg-success inline-block" />
-                  Upload repo
+                  <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block" />
+                  Upload
                 </span>
               </div>
 
               {selectedDay && (
                 <div className="text-foreground">
                   <strong>{selectedDay.label}:</strong>{" "}
-                  {selectedDay.explanation_updates} update penjelasan,{" "}
-                  {selectedDay.repo_uploads} upload repo
+                  {selectedDay.explanation_updates} penjelasan •{" "}
+                  {selectedDay.repo_uploads} upload
                   {selectedDay.highlights.length > 0 && (
                     <span className="text-muted">
                       {" "}
@@ -281,32 +315,30 @@ export default function HomePage({
         </Card>
       </section>
 
-      {/* Ringkasan Penjelasan Repo (Bisa di-Pin) */}
-      <section className="space-y-4">
+      {/* Ringkasan Repo + Pin */}
+      <section className="space-y-3">
         <div className="flex items-center justify-between">
-          <div>
-            <h3 className="text-base font-semibold">
-              Ringkasan Penjelasan Repository
-            </h3>
-            <p className="text-xs text-muted">
-              Pin repository penting agar selalu tampil di bagian paling atas.
-            </p>
+          <div className="flex items-center gap-2">
+            <LuPin className="w-4 h-4 text-indigo-500" />
+            <h3 className="text-sm font-semibold">Pinned & Repository</h3>
           </div>
           <Button variant="secondary" size="sm" onPress={onOpenRepo}>
-            Lihat Semua Repo
+            <LuPlus className="w-3.5 h-3.5" />
+            <span>Repository</span>
           </Button>
         </div>
 
         {sortedRepos.length === 0 ? (
           <Card>
             <Card.Content className="p-8 text-center space-y-3">
-              <p className="font-medium text-sm">Belum ada repository</p>
-              <p className="text-xs text-muted">
-                Upload folder repository pertamamu di halaman Repository untuk mulai membaca kode dan anotasi.
-              </p>
+              <div className="w-10 h-10 rounded-full bg-default/60 mx-auto flex items-center justify-center text-muted">
+                <LuFolderGit2 className="w-5 h-5" />
+              </div>
+              <p className="text-sm font-medium">Belum ada repository</p>
               <div>
                 <Button size="sm" onPress={onOpenRepo}>
-                  + Upload Repository
+                  <LuUpload className="w-3.5 h-3.5" />
+                  <span>Upload Repo</span>
                 </Button>
               </div>
             </Card.Content>
@@ -314,78 +346,83 @@ export default function HomePage({
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {sortedRepos.map((repo) => (
-            <Card key={repo.id}>
-              <Card.Header className="flex flex-row items-start justify-between gap-3">
-                <div className="space-y-1 min-w-0">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <button
-                      type="button"
-                      onClick={() => navigate(repoDetailPath(repo.id))}
-                      className="text-left hover:text-accent transition-colors cursor-pointer"
-                    >
-                      <Card.Title className="truncate">
-                        {repo.title || repo.name}
-                      </Card.Title>
-                    </button>
-                    <Chip size="sm" variant="soft" color="default">
-                      {repo.language}
-                    </Chip>
-                    {repo.pinned && (
-                      <Chip size="sm" variant="soft" color="accent">
-                        Pinned
+              <Card key={repo.id}>
+                <Card.Header className="flex flex-row items-start justify-between gap-3">
+                  <div className="space-y-1 min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <button
+                        type="button"
+                        onClick={() => navigate(repoDetailPath(repo.id))}
+                        className="text-left hover:text-accent transition-colors cursor-pointer"
+                      >
+                        <Card.Title className="truncate">
+                          {repo.title || repo.name}
+                        </Card.Title>
+                      </button>
+                      <Chip size="sm" variant="soft" color="default">
+                        {repo.language}
                       </Chip>
-                    )}
+                      {repo.pinned && (
+                        <Chip size="sm" variant="soft" color="accent">
+                          <LuPin className="w-3 h-3" />
+                        </Chip>
+                      )}
+                    </div>
                   </div>
-                  <Card.Description>{repo.description}</Card.Description>
-                </div>
 
-                <Button
-                  size="sm"
-                  variant={repo.pinned ? "primary" : "secondary"}
-                  isPending={pinningId === repo.id}
-                  onPress={() => handlePinClick(repo.id)}
-                >
-                  {repo.pinned ? "Unpin" : "Pin"}
-                </Button>
-              </Card.Header>
+                  <Button
+                    size="sm"
+                    isIconOnly
+                    variant={repo.pinned ? "primary" : "secondary"}
+                    isPending={pinningId === repo.id}
+                    aria-label={repo.pinned ? "Unpin" : "Pin"}
+                    onPress={() => handlePinClick(repo.id)}
+                  >
+                    {repo.pinned ? (
+                      <LuPinOff className="w-3.5 h-3.5" />
+                    ) : (
+                      <LuPin className="w-3.5 h-3.5" />
+                    )}
+                  </Button>
+                </Card.Header>
 
-              <Card.Content className="space-y-3 text-sm">
-                <div className="p-3 rounded-lg bg-default/40 border border-border text-xs leading-relaxed">
-                  <span className="font-semibold text-foreground">
-                    Ringkasan terbaru:{" "}
-                  </span>
-                  <span className="text-muted">{repo.latest_explanation}</span>
-                </div>
+                <Card.Content className="space-y-3 text-xs">
+                  <p className="text-muted line-clamp-2">
+                    {repo.latest_explanation}
+                  </p>
 
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
-                  <span>
-                    {repo.files_count} file • {repo.annotations_count} anotasi
-                  </span>
-                  <span>
-                    Upload: {repo.uploaded_at} • Update: {repo.explanation_updated_at}
-                  </span>
-                </div>
-              </Card.Content>
-            </Card>
+                  <div className="flex items-center justify-between text-muted">
+                    <span className="flex items-center gap-3">
+                      <span className="inline-flex items-center gap-1">
+                        <LuFileCode2 className="w-3.5 h-3.5 text-sky-500" />
+                        {repo.files_count}
+                      </span>
+                      <span className="inline-flex items-center gap-1">
+                        <LuMessageSquareText className="w-3.5 h-3.5 text-violet-500" />
+                        {repo.annotations_count}
+                      </span>
+                    </span>
+                    <span>{repo.uploaded_at}</span>
+                  </div>
+                </Card.Content>
+              </Card>
             ))}
           </div>
         )}
       </section>
 
-      {/* History Terbaru List Repo */}
+      {/* History Terbaru */}
       <section>
         <Card>
-          <Card.Header>
-            <Card.Title>History Terbaru List Repo</Card.Title>
-            <Card.Description>
-              Riwayat terbaru kapan repository di-upload dan kapan penjelasannya diperbarui.
-            </Card.Description>
+          <Card.Header className="flex flex-row items-center gap-2">
+            <LuHistory className="w-4 h-4 text-emerald-500" />
+            <Card.Title className="text-sm">History Terbaru</Card.Title>
           </Card.Header>
 
           <Card.Content className="divide-y divide-border">
             {history.length === 0 ? (
               <p className="text-xs text-muted py-4 text-center">
-                Belum ada riwayat aktivitas. Riwayat akan muncul otomatis setelah kamu meng-upload atau memperbarui repository.
+                Belum ada aktivitas.
               </p>
             ) : (
               history.map((item) => {
@@ -393,24 +430,32 @@ export default function HomePage({
                 return (
                   <div
                     key={item.id}
-                    className="py-3 first:pt-0 last:pb-0 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                    className="py-2.5 first:pt-0 last:pb-0 flex items-center justify-between gap-3"
                   >
-                    <div className="space-y-1">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="font-medium text-sm">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div
+                        className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${
+                          isUpload
+                            ? "bg-emerald-500/15 text-emerald-500"
+                            : "bg-sky-500/15 text-sky-500"
+                        }`}
+                      >
+                        {isUpload ? (
+                          <LuUpload className="w-3.5 h-3.5" />
+                        ) : (
+                          <LuSparkles className="w-3.5 h-3.5" />
+                        )}
+                      </div>
+                      <div className="min-w-0">
+                        <span className="font-medium text-xs block truncate">
                           {item.repo_name}
                         </span>
-                        <Chip
-                          size="sm"
-                          variant="soft"
-                          color={isUpload ? "success" : "accent"}
-                        >
-                          {isUpload ? "Upload Repo" : "Update Penjelasan"}
-                        </Chip>
+                        <span className="text-xs text-muted block truncate">
+                          {item.summary}
+                        </span>
                       </div>
-                      <p className="text-xs text-muted">{item.summary}</p>
                     </div>
-                    <span className="text-xs text-muted whitespace-nowrap">
+                    <span className="text-[11px] text-muted whitespace-nowrap">
                       {item.timestamp}
                     </span>
                   </div>

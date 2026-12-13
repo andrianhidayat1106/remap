@@ -50,6 +50,8 @@ struct StoredUser {
     email: String,
     password_hash: String,
     created_at: String,
+    #[serde(default = "current_unix_days")]
+    created_day: i64,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -181,7 +183,7 @@ pub async fn spawn_local_server() -> Result<u16, std::io::Error> {
 async fn require_owner(
     state: &AppState,
     headers: &HeaderMap,
-) -> Result<(String, String), (StatusCode, Json<ErrorResponse>)> {
+) -> Result<(String, String, i64), (StatusCode, Json<ErrorResponse>)> {
     let token = extract_bearer_token(headers).ok_or_else(|| {
         api_error(
             StatusCode::UNAUTHORIZED,
@@ -201,7 +203,7 @@ async fn require_owner(
         .get(email)
         .ok_or_else(|| api_error(StatusCode::UNAUTHORIZED, "Pengguna tidak ditemukan."))?;
 
-    Ok((user.id.clone(), user.created_at.clone()))
+    Ok((user.id.clone(), user.created_at.clone(), user.created_day))
 }
 
 async fn health_handler(State(state): State<Arc<AppState>>) -> Json<HealthInfo> {
@@ -216,7 +218,7 @@ async fn home_handler(
     State(state): State<Arc<AppState>>,
     headers: HeaderMap,
 ) -> Result<Json<HomeDashboardResponse>, (StatusCode, Json<ErrorResponse>)> {
-    let (owner_id, account_created_at) = require_owner(&state, &headers).await?;
+    let (owner_id, account_created_at, created_day) = require_owner(&state, &headers).await?;
     let mut repos: Vec<RepoSummary> = state
         .repos
         .read()
@@ -228,7 +230,7 @@ async fn home_handler(
     repos.sort_by(|a, b| b.pinned.cmp(&a.pinned));
 
     let events = state.activity_events.read().await;
-    let daily_activity = build_yearly_dots(&owner_id, &events);
+    let daily_activity = build_yearly_dots(&owner_id, created_day, &events);
 
     let history: Vec<RepoHistoryItem> = state
         .history
@@ -251,7 +253,7 @@ async fn list_repos_handler(
     State(state): State<Arc<AppState>>,
     headers: HeaderMap,
 ) -> Result<Json<Vec<RepoSummary>>, (StatusCode, Json<ErrorResponse>)> {
-    let (owner_id, _) = require_owner(&state, &headers).await?;
+    let (owner_id, _, _) = require_owner(&state, &headers).await?;
     let mut repos: Vec<RepoSummary> = state
         .repos
         .read()
@@ -269,7 +271,7 @@ async fn create_repo_handler(
     headers: HeaderMap,
     Json(payload): Json<CreateRepoRequest>,
 ) -> Result<(StatusCode, Json<RepoSummary>), (StatusCode, Json<ErrorResponse>)> {
-    let (owner_id, _) = require_owner(&state, &headers).await?;
+    let (owner_id, _, _) = require_owner(&state, &headers).await?;
     let title = payload.title.trim().to_string();
     let name = payload.name.trim().to_string();
 
@@ -386,7 +388,7 @@ async fn update_repo_handler(
     Path(id): Path<String>,
     Json(payload): Json<UpdateRepoRequest>,
 ) -> Result<Json<RepoSummary>, (StatusCode, Json<ErrorResponse>)> {
-    let (owner_id, _) = require_owner(&state, &headers).await?;
+    let (owner_id, _, _) = require_owner(&state, &headers).await?;
     let updated = {
         let mut repos = state.repos.write().await;
 
@@ -431,7 +433,7 @@ async fn delete_repo_handler(
     headers: HeaderMap,
     Path(id): Path<String>,
 ) -> Result<StatusCode, (StatusCode, Json<ErrorResponse>)> {
-    let (owner_id, _) = require_owner(&state, &headers).await?;
+    let (owner_id, _, _) = require_owner(&state, &headers).await?;
     {
         let mut repos = state.repos.write().await;
         let before = repos.len();
@@ -459,7 +461,7 @@ async fn toggle_pin_handler(
     headers: HeaderMap,
     Path(id): Path<String>,
 ) -> Result<Json<RepoSummary>, (StatusCode, Json<ErrorResponse>)> {
-    let (owner_id, _) = require_owner(&state, &headers).await?;
+    let (owner_id, _, _) = require_owner(&state, &headers).await?;
     let updated = {
         let mut repos = state.repos.write().await;
         let Some(repo) = repos
@@ -485,7 +487,7 @@ async fn repo_tree_handler(
     headers: HeaderMap,
     Path(id): Path<String>,
 ) -> Result<Json<RepoTreeResponse>, (StatusCode, Json<ErrorResponse>)> {
-    let (owner_id, _) = require_owner(&state, &headers).await?;
+    let (owner_id, _, _) = require_owner(&state, &headers).await?;
     let repo = state
         .repos
         .read()
@@ -511,7 +513,7 @@ async fn repo_file_handler(
     Path(id): Path<String>,
     Query(query): Query<FileQuery>,
 ) -> Result<Json<RepoFileContent>, (StatusCode, Json<ErrorResponse>)> {
-    let (owner_id, _) = require_owner(&state, &headers).await?;
+    let (owner_id, _, _) = require_owner(&state, &headers).await?;
     let exists = state
         .repos
         .read()
@@ -581,6 +583,7 @@ async fn register_handler(
             email: email.clone(),
             password_hash: hash_password(&email, &payload.password),
             created_at: created_at.clone(),
+            created_day: current_unix_days(),
         };
         store.users.insert(email.clone(), user);
 
@@ -830,7 +833,11 @@ fn today_label() -> String {
     format!("{d} {} {y}", month_abbr(m))
 }
 
-fn build_yearly_dots(owner_id: &str, events: &[ActivityEvent]) -> Vec<DailyActivityDot> {
+fn build_yearly_dots(
+    owner_id: &str,
+    start_day: i64,
+    events: &[ActivityEvent],
+) -> Vec<DailyActivityDot> {
     let mut by_date: HashMap<&str, (usize, usize, Vec<String>)> = HashMap::new();
     for ev in events.iter().filter(|e| e.owner_id == owner_id) {
         let entry = by_date.entry(ev.date.as_str()).or_insert((0, 0, Vec::new()));
@@ -844,8 +851,7 @@ fn build_yearly_dots(owner_id: &str, events: &[ActivityEvent]) -> Vec<DailyActiv
         }
     }
 
-    let end_day = current_unix_days();
-    let start_day = end_day - 364;
+    let end_day = start_day + 364;
     let mut dots = Vec::with_capacity(365);
 
     for day_num in start_day..=end_day {

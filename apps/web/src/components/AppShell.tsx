@@ -1,7 +1,17 @@
 import { ReactNode, useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { Button, Chip } from "@heroui/react";
-import { getPageTitle, SIDEBAR_NAV_ITEMS } from "../routes";
+import {
+  LuFolderGit2,
+  LuLayoutDashboard,
+  LuLogOut,
+  LuMap,
+  LuMoon,
+  LuPanelLeftClose,
+  LuPanelLeftOpen,
+  LuSun,
+} from "react-icons/lu";
+import { getPageTitle, ROUTES } from "../routes";
 import { ThemeMode } from "../hooks/useTheme";
 import { HealthInfo, UserProfile } from "../types";
 
@@ -16,6 +26,11 @@ interface AppShellProps {
 }
 
 const SIDEBAR_STORAGE_KEY = "remap_sidebar_open";
+
+const NAV_ITEMS = [
+  { path: ROUTES.HOME, label: "Home", Icon: LuLayoutDashboard },
+  { path: ROUTES.REPOSITORY, label: "Repository", Icon: LuFolderGit2 },
+];
 
 export default function AppShell({
   user,
@@ -44,89 +59,100 @@ export default function AppShell({
       {/* Collapsible Sidebar */}
       <aside
         className={`shrink-0 border-r border-border bg-surface flex flex-col justify-between transition-all duration-200 overflow-hidden ${
-          sidebarOpen ? "w-64" : "w-0 border-r-0"
+          sidebarOpen ? "w-60" : "w-0 border-r-0"
         }`}
         aria-hidden={!sidebarOpen}
       >
-        <div className="w-64 p-5 space-y-6">
-          <div className="flex items-center justify-between">
-            <div>
-              <h1 className="text-xl font-bold tracking-tight">remap</h1>
-              <p className="text-xs text-muted">Interactive Code Reader</p>
+        <div className="w-60 p-4 space-y-6">
+          <div className="flex items-center justify-between px-1">
+            <div className="flex items-center gap-2.5">
+              <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-indigo-500 via-sky-500 to-emerald-400 text-white flex items-center justify-center shadow-sm">
+                <LuMap className="w-4 h-4" />
+              </div>
+              <span className="text-lg font-bold tracking-tight">remap</span>
             </div>
             <Chip size="sm" variant="soft" color="accent">
               v{health?.version ?? "0.1.0"}
             </Chip>
           </div>
 
-          <nav aria-label="Navigasi utama" className="space-y-1.5">
-            {SIDEBAR_NAV_ITEMS.map((item) => {
-              const isActive = pathname.startsWith(item.path);
+          <nav aria-label="Navigasi utama" className="space-y-1">
+            {NAV_ITEMS.map(({ path, label, Icon }) => {
+              const isActive = pathname.startsWith(path);
               return (
                 <Link
-                  key={item.path}
-                  to={item.path}
-                  className={`block w-full text-left px-3.5 py-2.5 rounded-xl transition-colors ${
+                  key={path}
+                  to={path}
+                  className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm transition-all ${
                     isActive
-                      ? "bg-accent text-accent-foreground font-medium shadow-xs"
+                      ? "bg-gradient-to-r from-indigo-500 to-sky-500 text-white font-medium shadow-sm"
                       : "hover:bg-default/60 text-foreground"
                   }`}
                 >
-                  <div className="text-sm">{item.label}</div>
-                  <div
-                    className={`text-xs ${
-                      isActive ? "opacity-80" : "text-muted"
-                    }`}
-                  >
-                    {item.description}
-                  </div>
+                  <Icon className="w-4 h-4 shrink-0" />
+                  <span>{label}</span>
                 </Link>
               );
             })}
           </nav>
         </div>
 
-        <div className="w-64 p-4 border-t border-border text-xs text-muted space-y-1">
-          <div className="font-medium text-foreground truncate">{user.name}</div>
-          <div className="truncate">{user.email}</div>
+        <div className="w-60 p-4 border-t border-border flex items-center gap-2.5">
+          <div className="w-8 h-8 rounded-full bg-gradient-to-br from-violet-500 to-fuchsia-500 text-white text-xs font-bold flex items-center justify-center shrink-0">
+            {user.name.slice(0, 1).toUpperCase()}
+          </div>
+          <div className="min-w-0 text-xs">
+            <div className="font-semibold text-foreground truncate">
+              {user.name}
+            </div>
+            <div className="text-muted truncate">{user.email}</div>
+          </div>
         </div>
       </aside>
 
       {/* Content Column: Header + Main + Footer */}
       <div className="flex-1 min-w-0 flex flex-col">
         {/* Header */}
-        <header className="h-16 shrink-0 border-b border-border bg-surface/80 backdrop-blur px-6 flex items-center justify-between gap-4">
+        <header className="h-14 shrink-0 border-b border-border bg-surface/80 backdrop-blur px-5 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <Button
               size="sm"
               variant="secondary"
+              isIconOnly
               aria-label={sidebarOpen ? "Tutup sidebar" : "Buka sidebar"}
               onPress={() => setSidebarOpen((prev) => !prev)}
             >
-              {sidebarOpen ? "◀ Tutup Menu" : "☰ Menu"}
+              {sidebarOpen ? (
+                <LuPanelLeftClose className="w-4 h-4" />
+              ) : (
+                <LuPanelLeftOpen className="w-4 h-4" />
+              )}
             </Button>
-            <h2 className="text-lg font-semibold tracking-tight">
+            <h2 className="text-base font-semibold tracking-tight">
               {activeTitle}
             </h2>
-            <Chip size="sm" variant="soft" color="default">
+            <Chip size="sm" variant="soft" color="success">
               {health?.mode ?? "web-public"}
             </Chip>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2">
             <Button
               variant="secondary"
               size="sm"
-              aria-label="Ubah tema gelap atau terang"
+              isIconOnly
+              aria-label="Ubah tema"
               onPress={onToggleTheme}
             >
-              {theme === "dark" ? "☀️ Terang" : "🌙 Gelap"}
+              {theme === "dark" ? (
+                <LuSun className="w-4 h-4 text-amber-400" />
+              ) : (
+                <LuMoon className="w-4 h-4 text-indigo-500" />
+              )}
             </Button>
-            <span className="text-sm text-muted hidden sm:inline">
-              Halo, <strong className="text-foreground">{user.name}</strong>
-            </span>
             <Button variant="secondary" size="sm" onPress={onLogout}>
-              Keluar
+              <LuLogOut className="w-3.5 h-3.5" />
+              <span>Keluar</span>
             </Button>
           </div>
         </header>
@@ -137,12 +163,10 @@ export default function AppShell({
         </main>
 
         {/* Footer */}
-        <footer className="h-12 shrink-0 border-t border-border px-6 flex items-center justify-between text-xs text-muted bg-surface/50">
-          <span>
-            remap v{health?.version ?? "0.1.0"} — Peta baca kode interaktif
-          </span>
+        <footer className="h-10 shrink-0 border-t border-border px-6 flex items-center justify-between text-xs text-muted bg-surface/40">
+          <span>remap v{health?.version ?? "0.1.0"}</span>
           <span className="truncate max-w-xs">
-            API: {apiBaseUrl || (typeof window !== "undefined" ? window.location.origin : "")}
+            {apiBaseUrl || (typeof window !== "undefined" ? window.location.origin : "")}
           </span>
         </footer>
       </div>

@@ -12,6 +12,13 @@ import {
   Tabs,
   TextField,
 } from "@heroui/react";
+import {
+  LuLogIn,
+  LuMap,
+  LuMoon,
+  LuSun,
+  LuUserPlus,
+} from "react-icons/lu";
 import AppShell from "./components/AppShell";
 import HomePage from "./components/HomePage";
 import RepoDetailPage from "./components/RepoDetailPage";
@@ -249,35 +256,38 @@ export default function App() {
         <Button
           variant="secondary"
           size="sm"
-          aria-label="Ubah tema gelap atau terang"
+          isIconOnly
+          aria-label="Ubah tema"
           onPress={toggleTheme}
         >
-          {theme === "dark" ? "☀️ Terang" : "🌙 Gelap"}
+          {theme === "dark" ? (
+            <LuSun className="w-4 h-4 text-amber-400" />
+          ) : (
+            <LuMoon className="w-4 h-4 text-indigo-500" />
+          )}
         </Button>
       </div>
       <div className="w-full max-w-md space-y-6">
         <div className="text-center space-y-2">
-          <div className="flex items-center justify-center gap-2">
+          <div className="flex items-center justify-center gap-2.5">
+            <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-indigo-500 via-sky-500 to-emerald-400 text-white flex items-center justify-center shadow-md">
+              <LuMap className="w-5 h-5" />
+            </div>
             <h1 className="text-3xl font-bold tracking-tight">remap</h1>
             <Chip size="sm" variant="soft" color="accent">
               v{health?.version ?? "0.1.0"}
             </Chip>
           </div>
-          <p className="text-sm text-muted">
-            Peta baca kode interaktif untuk memahami codebase AI-generated.
-          </p>
         </div>
 
-        <Card>
-          <Card.Header className="pb-2">
-            <Card.Title>
-              {authTab === "login" ? "Masuk ke Akun" : "Buat Akun Baru"}
+        <Card className="border border-indigo-500/20">
+          <Card.Header className="pb-2 flex flex-row items-center justify-between">
+            <Card.Title className="text-base">
+              {authTab === "login" ? "Masuk" : "Daftar"}
             </Card.Title>
-            <Card.Description>
-              {health?.mode === "desktop-local"
-                ? "Mode Desktop (Axum Lokal)"
-                : "Mode Web (Axum Web Server)"}
-            </Card.Description>
+            <Chip size="sm" variant="soft" color="success">
+              {health?.mode ?? "web-public"}
+            </Chip>
           </Card.Header>
 
           <Card.Content className="space-y-4">
@@ -347,7 +357,17 @@ export default function App() {
               </TextField>
 
               <Button type="submit" fullWidth isPending={submitting}>
-                {authTab === "login" ? "Masuk" : "Daftar Sekarang"}
+                {authTab === "login" ? (
+                  <>
+                    <LuLogIn className="w-4 h-4" />
+                    <span>Masuk</span>
+                  </>
+                ) : (
+                  <>
+                    <LuUserPlus className="w-4 h-4" />
+                    <span>Daftar</span>
+                  </>
+                )}
               </Button>
             </Form>
           </Card.Content>
