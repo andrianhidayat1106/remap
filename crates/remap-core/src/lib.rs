@@ -391,28 +391,31 @@ pub fn has_remap_readme(files: &std::collections::HashMap<String, String>) -> bo
 
 fn find_remap_readme<'a>(
     files: &'a std::collections::HashMap<String, String>,
-) -> Option<&'a String> {
-    files
-        .iter()
-        .find(|(path, _)| {
+) -> Option<(&'a str, &'a String)> {
+    const NAMES: [&str; 3] = ["remap-readme.md", "remap-roadmap.md", "remap-roadmap.json"];
+    for target in NAMES {
+        if let Some((path, content)) = files.iter().find(|(path, _)| {
             let lower = path.to_lowercase();
-            lower == "remap-readme.md" || lower.ends_with("/remap-readme.md")
-        })
-        .map(|(_, content)| content)
+            lower == target || lower.ends_with(&format!("/{target}"))
+        }) {
+            return Some((path.as_str(), content));
+        }
+    }
+    None
 }
 
-/// Mengekstrak blok JSON `remap-roadmap` dari `remap-readme.md`.
-/// Mengembalikan `None` jika `remap-readme.md` tidak ada atau tidak valid.
+/// Mengekstrak blok JSON `remap-roadmap` dari `remap-readme.md` / `remap-roadmap.md` / `remap-roadmap.json`.
+/// Mengembalikan `None` jika file roadmap tidak ada atau tidak valid.
 pub fn extract_repo_roadmap(
     repo_name: &str,
     files: &std::collections::HashMap<String, String>,
 ) -> Option<RepoRoadmapResponse> {
-    let raw = find_remap_readme(files)?;
+    let (path, raw) = find_remap_readme(files)?;
     let json_str = extract_roadmap_json_block(raw).unwrap_or(raw.as_str());
     let manifest = serde_json::from_str::<RoadmapManifest>(json_str).ok()?;
 
     Some(RepoRoadmapResponse {
-        source: "remap-readme.md".to_string(),
+        source: path.to_string(),
         name: manifest.name.unwrap_or_else(|| repo_name.to_string()),
         entry: manifest.entry,
         nodes: manifest.nodes,
@@ -502,5 +505,14 @@ func main() {}
         assert_eq!(roadmap.source, "remap-readme.md");
         assert_eq!(roadmap.entry.as_deref(), Some("main.go"));
         assert_eq!(roadmap.nodes[0].functions[0].calls[0].function, "CekStok");
+
+        let mut files_roadmap_md = HashMap::new();
+        files_roadmap_md.insert(
+            "remap-roadmap.md".to_string(),
+            files_with["remap-readme.md"].clone(),
+        );
+        assert!(has_remap_readme(&files_roadmap_md));
+        let roadmap2 = extract_repo_roadmap("kasir", &files_roadmap_md).unwrap();
+        assert_eq!(roadmap2.source, "remap-roadmap.md");
     }
 }
