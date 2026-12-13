@@ -21,6 +21,7 @@ import {
   LuUserPlus,
 } from "react-icons/lu";
 import AppShell from "./components/AppShell";
+import DocsPage from "./components/DocsPage";
 import HomePage from "./components/HomePage";
 import RepoDetailPage from "./components/RepoDetailPage";
 import RepositoryPage from "./components/RepositoryPage";
@@ -463,6 +464,26 @@ export default function App() {
               onLogout={handleLogout}
             >
               <RepoDetailPage apiBaseUrl={apiBaseUrl} authHeaders={authHeaders} />
+            </AppShell>
+          ) : (
+            <Navigate to={ROUTES.AUTH} replace />
+          )
+        }
+      />
+
+      <Route
+        path={ROUTES.DOCS}
+        element={
+          user ? (
+            <AppShell
+              user={user}
+              health={health}
+              apiBaseUrl={apiBaseUrl}
+              theme={theme}
+              onToggleTheme={toggleTheme}
+              onLogout={handleLogout}
+            >
+              <DocsPage />
             </AppShell>
           ) : (
             <Navigate to={ROUTES.AUTH} replace />

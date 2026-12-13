@@ -3,6 +3,7 @@ import { Link, useLocation } from "react-router-dom";
 import { Button, Chip } from "@heroui/react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
+  LuBookOpen,
   LuFolderGit2,
   LuLayoutDashboard,
   LuLogOut,
@@ -31,6 +32,7 @@ const SIDEBAR_STORAGE_KEY = "remap_sidebar_open";
 const NAV_ITEMS = [
   { path: ROUTES.HOME, label: "Home", Icon: LuLayoutDashboard },
   { path: ROUTES.REPOSITORY, label: "Repository", Icon: LuFolderGit2 },
+  { path: ROUTES.DOCS, label: "Dokumentasi", Icon: LuBookOpen },
 ];
 
 export default function AppShell({

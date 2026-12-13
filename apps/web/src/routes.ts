@@ -4,6 +4,7 @@ export const ROUTES = {
   HOME: "/home",
   REPOSITORY: "/repository",
   REPO_DETAIL: "/repository/:id",
+  DOCS: "/docs",
 } as const;
 
 export function repoDetailPath(id: string): string {
@@ -27,11 +28,17 @@ export const SIDEBAR_NAV_ITEMS: SidebarNavItem[] = [
     label: "Repository",
     description: "CRUD repo & code viewer",
   },
+  {
+    path: ROUTES.DOCS,
+    label: "Dokumentasi",
+    description: "Pasang script & AI prompt",
+  },
 ];
 
 export function getPageTitle(pathname: string): string {
   if (pathname.startsWith("/repository/")) return "Detail Repository";
   if (pathname.startsWith(ROUTES.REPOSITORY)) return "Repository";
+  if (pathname.startsWith(ROUTES.DOCS)) return "Dokumentasi";
   if (pathname.startsWith(ROUTES.HOME)) return "Home Dashboard";
   return "remap";
 }
