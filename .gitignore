@@ -11,6 +11,9 @@ apps/desktop/src-tauri/gen/
 *.dmg
 *.exe
 
+# Local runtime data
+.remap-data/
+
 # OS
 .DS_Store
 .agents

@@ -28,6 +28,7 @@ use uuid::Uuid;
 #[derive(Clone)]
 pub struct AppState {
     pub mode: String,
+    pub store_path: PathBuf,
     pub auth: Arc<RwLock<AuthStore>>,
     pub repos: Arc<RwLock<Vec<RepoSummary>>>,
     pub repo_files: Arc<RwLock<HashMap<String, HashMap<String, String>>>>,
@@ -35,18 +36,27 @@ pub struct AppState {
     pub history: Arc<RwLock<Vec<RepoHistoryItem>>>,
 }
 
-#[derive(Default)]
+#[derive(Default, Clone, Serialize, Deserialize)]
 pub struct AuthStore {
     users: HashMap<String, StoredUser>,
     sessions: HashMap<String, String>,
 }
 
+#[derive(Clone, Serialize, Deserialize)]
 struct StoredUser {
     id: String,
     name: String,
     email: String,
     password_hash: String,
     created_at: String,
+}
+
+#[derive(Serialize, Deserialize)]
+struct PersistedStore {
+    auth: AuthStore,
+    repos: Vec<RepoSummary>,
+    repo_files: HashMap<String, HashMap<String, String>>,
+    history: Vec<RepoHistoryItem>,
 }
 
 #[derive(Serialize)]
@@ -59,15 +69,56 @@ pub struct FileQuery {
     pub path: String,
 }
 
+fn default_store_path() -> PathBuf {
+    let dir = std::env::var("REMAP_DATA_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| PathBuf::from(".remap-data"));
+    dir.join("store.json")
+}
+
+fn load_or_seed_store(path: &PathBuf) -> PersistedStore {
+    if let Ok(raw) = std::fs::read_to_string(path) {
+        if let Ok(parsed) = serde_json::from_str::<PersistedStore>(&raw) {
+            return parsed;
+        }
+    }
+    PersistedStore {
+        auth: AuthStore::default(),
+        repos: seed_repos(),
+        repo_files: seed_repo_files(),
+        history: seed_history(),
+    }
+}
+
+async fn persist_state(state: &AppState) {
+    let snapshot = PersistedStore {
+        auth: state.auth.read().await.clone(),
+        repos: state.repos.read().await.clone(),
+        repo_files: state.repo_files.read().await.clone(),
+        history: state.history.read().await.clone(),
+    };
+
+    if let Some(parent) = state.store_path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    if let Ok(json) = serde_json::to_string_pretty(&snapshot) {
+        let _ = std::fs::write(&state.store_path, json);
+    }
+}
+
 /// Membangun router API Axum yang dipakai bersama oleh mode Desktop (lokal) dan Web (publik).
 pub fn api_router(mode: impl Into<String>) -> Router {
+    let store_path = default_store_path();
+    let initial = load_or_seed_store(&store_path);
+
     let state = Arc::new(AppState {
         mode: mode.into(),
-        auth: Arc::new(RwLock::new(AuthStore::default())),
-        repos: Arc::new(RwLock::new(seed_repos())),
-        repo_files: Arc::new(RwLock::new(seed_repo_files())),
+        store_path,
+        auth: Arc::new(RwLock::new(initial.auth)),
+        repos: Arc::new(RwLock::new(initial.repos)),
+        repo_files: Arc::new(RwLock::new(initial.repo_files)),
         daily_activity: seed_daily_activity(),
-        history: Arc::new(RwLock::new(seed_history())),
+        history: Arc::new(RwLock::new(initial.history)),
     });
 
     Router::new()
@@ -275,6 +326,8 @@ async fn create_repo_handler(
         },
     );
 
+    persist_state(&state).await;
+
     Ok((StatusCode::CREATED, Json(repo)))
 }
 
@@ -285,38 +338,43 @@ async fn update_repo_handler(
     Json(payload): Json<UpdateRepoRequest>,
 ) -> Result<Json<RepoSummary>, (StatusCode, Json<ErrorResponse>)> {
     let owner_id = resolve_owner_id(&state, &headers).await;
-    let mut repos = state.repos.write().await;
+    let updated = {
+        let mut repos = state.repos.write().await;
 
-    let Some(repo) = repos
-        .iter_mut()
-        .find(|r| r.id == id && r.owner_id == owner_id)
-    else {
-        return Err(api_error(
-            StatusCode::NOT_FOUND,
-            "Repository tidak ditemukan.",
-        ));
+        let Some(repo) = repos
+            .iter_mut()
+            .find(|r| r.id == id && r.owner_id == owner_id)
+        else {
+            return Err(api_error(
+                StatusCode::NOT_FOUND,
+                "Repository tidak ditemukan.",
+            ));
+        };
+
+        if let Some(title) = payload.title {
+            let trimmed = title.trim();
+            if !trimmed.is_empty() {
+                repo.title = trimmed.to_string();
+            }
+        }
+        if let Some(name) = payload.name {
+            let trimmed = name.trim();
+            if !trimmed.is_empty() {
+                repo.name = trimmed.to_string();
+            }
+        }
+        if let Some(description) = payload.description {
+            repo.description = description.trim().to_string();
+        }
+        if let Some(pinned) = payload.pinned {
+            repo.pinned = pinned;
+        }
+
+        repo.clone()
     };
 
-    if let Some(title) = payload.title {
-        let trimmed = title.trim();
-        if !trimmed.is_empty() {
-            repo.title = trimmed.to_string();
-        }
-    }
-    if let Some(name) = payload.name {
-        let trimmed = name.trim();
-        if !trimmed.is_empty() {
-            repo.name = trimmed.to_string();
-        }
-    }
-    if let Some(description) = payload.description {
-        repo.description = description.trim().to_string();
-    }
-    if let Some(pinned) = payload.pinned {
-        repo.pinned = pinned;
-    }
-
-    Ok(Json(repo.clone()))
+    persist_state(&state).await;
+    Ok(Json(updated))
 }
 
 async fn delete_repo_handler(
@@ -325,18 +383,20 @@ async fn delete_repo_handler(
     Path(id): Path<String>,
 ) -> Result<StatusCode, (StatusCode, Json<ErrorResponse>)> {
     let owner_id = resolve_owner_id(&state, &headers).await;
-    let mut repos = state.repos.write().await;
-
-    let before = repos.len();
-    repos.retain(|r| !(r.id == id && r.owner_id == owner_id));
-    if repos.len() == before {
-        return Err(api_error(
-            StatusCode::NOT_FOUND,
-            "Repository tidak ditemukan.",
-        ));
+    {
+        let mut repos = state.repos.write().await;
+        let before = repos.len();
+        repos.retain(|r| !(r.id == id && r.owner_id == owner_id));
+        if repos.len() == before {
+            return Err(api_error(
+                StatusCode::NOT_FOUND,
+                "Repository tidak ditemukan.",
+            ));
+        }
     }
 
     state.repo_files.write().await.remove(&id);
+    persist_state(&state).await;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -346,19 +406,24 @@ async fn toggle_pin_handler(
     Path(id): Path<String>,
 ) -> Result<Json<RepoSummary>, (StatusCode, Json<ErrorResponse>)> {
     let owner_id = resolve_owner_id(&state, &headers).await;
-    let mut repos = state.repos.write().await;
-    let Some(repo) = repos
-        .iter_mut()
-        .find(|r| r.id == id && r.owner_id == owner_id)
-    else {
-        return Err(api_error(
-            StatusCode::NOT_FOUND,
-            "Repository tidak ditemukan.",
-        ));
+    let updated = {
+        let mut repos = state.repos.write().await;
+        let Some(repo) = repos
+            .iter_mut()
+            .find(|r| r.id == id && r.owner_id == owner_id)
+        else {
+            return Err(api_error(
+                StatusCode::NOT_FOUND,
+                "Repository tidak ditemukan.",
+            ));
+        };
+
+        repo.pinned = !repo.pinned;
+        repo.clone()
     };
 
-    repo.pinned = !repo.pinned;
-    Ok(Json(repo.clone()))
+    persist_state(&state).await;
+    Ok(Json(updated))
 }
 
 async fn repo_tree_handler(
@@ -444,27 +509,33 @@ async fn register_handler(
         ));
     }
 
-    let mut store = state.auth.write().await;
-    if store.users.contains_key(&email) {
-        return Err(api_error(
-            StatusCode::CONFLICT,
-            "Email sudah terdaftar. Silakan login.",
-        ));
-    }
-
     let id = Uuid::new_v4().to_string();
     let created_at = "12 Des 2026".to_string();
-    let user = StoredUser {
-        id: id.clone(),
-        name: name.clone(),
-        email: email.clone(),
-        password_hash: hash_password(&email, &payload.password),
-        created_at: created_at.clone(),
-    };
-    store.users.insert(email.clone(), user);
 
-    let token = Uuid::new_v4().to_string();
-    store.sessions.insert(token.clone(), email.clone());
+    let token = {
+        let mut store = state.auth.write().await;
+        if store.users.contains_key(&email) {
+            return Err(api_error(
+                StatusCode::CONFLICT,
+                "Email sudah terdaftar. Silakan login.",
+            ));
+        }
+
+        let user = StoredUser {
+            id: id.clone(),
+            name: name.clone(),
+            email: email.clone(),
+            password_hash: hash_password(&email, &payload.password),
+            created_at: created_at.clone(),
+        };
+        store.users.insert(email.clone(), user);
+
+        let token = Uuid::new_v4().to_string();
+        store.sessions.insert(token.clone(), email.clone());
+        token
+    };
+
+    persist_state(&state).await;
 
     Ok((
         StatusCode::CREATED,
@@ -485,32 +556,37 @@ async fn login_handler(
     Json(payload): Json<LoginRequest>,
 ) -> Result<Json<AuthResponse>, (StatusCode, Json<ErrorResponse>)> {
     let email = payload.email.trim().to_lowercase();
-    let mut store = state.auth.write().await;
+    let (token, profile) = {
+        let mut store = state.auth.write().await;
 
-    let Some(user) = store.users.get(&email) else {
-        return Err(api_error(
-            StatusCode::UNAUTHORIZED,
-            "Email atau password salah.",
-        ));
+        let Some(user) = store.users.get(&email) else {
+            return Err(api_error(
+                StatusCode::UNAUTHORIZED,
+                "Email atau password salah.",
+            ));
+        };
+
+        let expected_hash = hash_password(&email, &payload.password);
+        if user.password_hash != expected_hash {
+            return Err(api_error(
+                StatusCode::UNAUTHORIZED,
+                "Email atau password salah.",
+            ));
+        }
+
+        let profile = UserProfile {
+            id: user.id.clone(),
+            name: user.name.clone(),
+            email: user.email.clone(),
+            created_at: user.created_at.clone(),
+        };
+
+        let token = Uuid::new_v4().to_string();
+        store.sessions.insert(token.clone(), email);
+        (token, profile)
     };
 
-    let expected_hash = hash_password(&email, &payload.password);
-    if user.password_hash != expected_hash {
-        return Err(api_error(
-            StatusCode::UNAUTHORIZED,
-            "Email atau password salah.",
-        ));
-    }
-
-    let profile = UserProfile {
-        id: user.id.clone(),
-        name: user.name.clone(),
-        email: user.email.clone(),
-        created_at: user.created_at.clone(),
-    };
-
-    let token = Uuid::new_v4().to_string();
-    store.sessions.insert(token.clone(), email);
+    persist_state(&state).await;
 
     Ok(Json(AuthResponse {
         token,
@@ -546,8 +622,11 @@ async fn me_handler(
 
 async fn logout_handler(State(state): State<Arc<AppState>>, headers: HeaderMap) -> StatusCode {
     if let Some(token) = extract_bearer_token(&headers) {
-        let mut store = state.auth.write().await;
-        store.sessions.remove(token);
+        {
+            let mut store = state.auth.write().await;
+            store.sessions.remove(token);
+        }
+        persist_state(&state).await;
     }
     StatusCode::NO_CONTENT
 }
