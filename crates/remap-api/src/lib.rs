@@ -4,6 +4,7 @@ use std::{
     net::SocketAddr,
     path::PathBuf,
     sync::Arc,
+    time::{SystemTime, UNIX_EPOCH},
 };
 
 use axum::{
@@ -32,7 +33,7 @@ pub struct AppState {
     pub auth: Arc<RwLock<AuthStore>>,
     pub repos: Arc<RwLock<Vec<RepoSummary>>>,
     pub repo_files: Arc<RwLock<HashMap<String, HashMap<String, String>>>>,
-    pub daily_activity: Vec<DailyActivityDot>,
+    pub activity_events: Arc<RwLock<Vec<ActivityEvent>>>,
     pub history: Arc<RwLock<Vec<RepoHistoryItem>>>,
 }
 
@@ -51,11 +52,22 @@ struct StoredUser {
     created_at: String,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
+pub struct ActivityEvent {
+    pub owner_id: String,
+    pub date: String,
+    pub kind: String, // "repo_uploaded" | "explanation_updated"
+    pub count: usize,
+    pub highlight: String,
+}
+
+#[derive(Default, Serialize, Deserialize)]
 struct PersistedStore {
     auth: AuthStore,
     repos: Vec<RepoSummary>,
     repo_files: HashMap<String, HashMap<String, String>>,
+    #[serde(default)]
+    activity_events: Vec<ActivityEvent>,
     history: Vec<RepoHistoryItem>,
 }
 
@@ -76,18 +88,13 @@ fn default_store_path() -> PathBuf {
     dir.join("store.json")
 }
 
-fn load_or_seed_store(path: &PathBuf) -> PersistedStore {
+fn load_or_empty_store(path: &PathBuf) -> PersistedStore {
     if let Ok(raw) = std::fs::read_to_string(path) {
         if let Ok(parsed) = serde_json::from_str::<PersistedStore>(&raw) {
             return parsed;
         }
     }
-    PersistedStore {
-        auth: AuthStore::default(),
-        repos: seed_repos(),
-        repo_files: seed_repo_files(),
-        history: seed_history(),
-    }
+    PersistedStore::default()
 }
 
 async fn persist_state(state: &AppState) {
@@ -95,6 +102,7 @@ async fn persist_state(state: &AppState) {
         auth: state.auth.read().await.clone(),
         repos: state.repos.read().await.clone(),
         repo_files: state.repo_files.read().await.clone(),
+        activity_events: state.activity_events.read().await.clone(),
         history: state.history.read().await.clone(),
     };
 
@@ -109,7 +117,7 @@ async fn persist_state(state: &AppState) {
 /// Membangun router API Axum yang dipakai bersama oleh mode Desktop (lokal) dan Web (publik).
 pub fn api_router(mode: impl Into<String>) -> Router {
     let store_path = default_store_path();
-    let initial = load_or_seed_store(&store_path);
+    let initial = load_or_empty_store(&store_path);
 
     let state = Arc::new(AppState {
         mode: mode.into(),
@@ -117,7 +125,7 @@ pub fn api_router(mode: impl Into<String>) -> Router {
         auth: Arc::new(RwLock::new(initial.auth)),
         repos: Arc::new(RwLock::new(initial.repos)),
         repo_files: Arc::new(RwLock::new(initial.repo_files)),
-        daily_activity: seed_daily_activity(),
+        activity_events: Arc::new(RwLock::new(initial.activity_events)),
         history: Arc::new(RwLock::new(initial.history)),
     });
 
@@ -212,17 +220,27 @@ async fn home_handler(
             .get(token)
             .and_then(|email| store.users.get(email))
             .map(|u| u.created_at.clone())
-            .unwrap_or_else(|| "13 Des 2025".to_string())
+            .unwrap_or_else(today_label)
     } else {
-        "13 Des 2025".to_string()
+        today_label()
     };
 
-    let history = state.history.read().await.clone();
+    let events = state.activity_events.read().await;
+    let daily_activity = build_yearly_dots(&owner_id, &events);
+
+    let history: Vec<RepoHistoryItem> = state
+        .history
+        .read()
+        .await
+        .iter()
+        .filter(|h| h.owner_id == owner_id)
+        .cloned()
+        .collect();
 
     Json(HomeDashboardResponse {
         account_created_at,
         repos,
-        daily_activity: state.daily_activity.clone(),
+        daily_activity,
         history,
     })
 }
@@ -296,9 +314,12 @@ async fn create_repo_handler(
         .filter(|d| !d.trim().is_empty())
         .unwrap_or_else(|| format!("Repository {name} ({files_count} file)."));
 
+    let now_label = today_label();
+    let today = today_ymd();
+
     let repo = RepoSummary {
         id: id.clone(),
-        owner_id,
+        owner_id: owner_id.clone(),
         title,
         name: name.clone(),
         description,
@@ -306,10 +327,13 @@ async fn create_repo_handler(
         pinned: false,
         annotations_count,
         files_count,
-        latest_explanation: "Repository baru di-upload. Siap dijelajahi di Code Viewer."
-            .to_string(),
-        explanation_updated_at: "Baru saja".to_string(),
-        uploaded_at: "Hari ini".to_string(),
+        latest_explanation: if annotations_count > 0 {
+            format!("{annotations_count} anotasi remap terdeteksi dan siap dibaca di Code Viewer.")
+        } else {
+            "Repository berhasil di-upload. Siap dijelajahi di Code Viewer.".to_string()
+        },
+        explanation_updated_at: now_label.clone(),
+        uploaded_at: now_label.clone(),
     };
 
     state.repo_files.write().await.insert(id.clone(), file_map);
@@ -318,13 +342,36 @@ async fn create_repo_handler(
         0,
         RepoHistoryItem {
             id: format!("hist-{}", &Uuid::new_v4().to_string()[..8]),
+            owner_id: owner_id.clone(),
             repo_id: id,
             repo_name: name.clone(),
             action: "repo_uploaded".to_string(),
-            summary: format!("Repository {name} berhasil di-upload ({files_count} file)."),
-            timestamp: "Baru saja".to_string(),
+            summary: format!(
+                "Repository {name} berhasil di-upload ({files_count} file, {annotations_count} anotasi)."
+            ),
+            timestamp: now_label,
         },
     );
+
+    {
+        let mut events = state.activity_events.write().await;
+        events.push(ActivityEvent {
+            owner_id: owner_id.clone(),
+            date: today.clone(),
+            kind: "repo_uploaded".to_string(),
+            count: 1,
+            highlight: format!("Upload repo {name}"),
+        });
+        if annotations_count > 0 {
+            events.push(ActivityEvent {
+                owner_id,
+                date: today,
+                kind: "explanation_updated".to_string(),
+                count: annotations_count,
+                highlight: format!("{annotations_count} anotasi di {name}"),
+            });
+        }
+    }
 
     persist_state(&state).await;
 
@@ -396,6 +443,11 @@ async fn delete_repo_handler(
     }
 
     state.repo_files.write().await.remove(&id);
+    state
+        .history
+        .write()
+        .await
+        .retain(|h| !(h.repo_id == id && h.owner_id == owner_id));
     persist_state(&state).await;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -510,7 +562,7 @@ async fn register_handler(
     }
 
     let id = Uuid::new_v4().to_string();
-    let created_at = "12 Des 2026".to_string();
+    let created_at = today_label();
 
     let token = {
         let mut store = state.auth.write().await;
@@ -735,288 +787,82 @@ fn convert_tree(node: &TreeBuilder) -> Vec<RepoFileNode> {
     folders
 }
 
-fn seed_repos() -> Vec<RepoSummary> {
-    vec![
-        RepoSummary {
-            id: "repo-go-kasir".to_string(),
-            owner_id: "preview".to_string(),
-            title: "Aplikasi Kasir Go".to_string(),
-            name: "go-kasir-api".to_string(),
-            description: "Backend API kasir sederhana hasil vibe coding dengan Go & SQLite.".to_string(),
-            language: "Go".to_string(),
-            pinned: true,
-            annotations_count: 24,
-            files_count: 4,
-            latest_explanation: "Handler checkout memvalidasi stok barang di :f=handlers/stok.go :l=12 sebelum menyimpan transaksi.".to_string(),
-            explanation_updated_at: "Hari ini, 21:30".to_string(),
-            uploaded_at: "10 Des 2026".to_string(),
-        },
-        RepoSummary {
-            id: "repo-nextjs-vibe".to_string(),
-            owner_id: "preview".to_string(),
-            title: "Landing Page SaaS".to_string(),
-            name: "nextjs-landing-vibe".to_string(),
-            description: "Landing page SaaS dengan animasi dan form waitlist.".to_string(),
-            language: "TypeScript".to_string(),
-            pinned: true,
-            annotations_count: 18,
-            files_count: 2,
-            latest_explanation: "Komponen HeroSection memakai Server Action untuk menyimpan email waitlist ke Supabase.".to_string(),
-            explanation_updated_at: "Kemarin, 19:15".to_string(),
-            uploaded_at: "08 Des 2026".to_string(),
-        },
-        RepoSummary {
-            id: "repo-py-ocr".to_string(),
-            owner_id: "preview".to_string(),
-            title: "OCR Pembaca Struk".to_string(),
-            name: "py-ocr-invoice".to_string(),
-            description: "Script Python untuk mengekstrak total tagihan dari foto struk.".to_string(),
-            language: "Python".to_string(),
-            pinned: false,
-            annotations_count: 11,
-            files_count: 2,
-            latest_explanation: "Pipeline preprocessing mengubah gambar menjadi grayscale sebelum dibaca Tesseract OCR.".to_string(),
-            explanation_updated_at: "09 Des 2026".to_string(),
-            uploaded_at: "05 Des 2026".to_string(),
-        },
-        RepoSummary {
-            id: "repo-rust-cli".to_string(),
-            owner_id: "preview".to_string(),
-            title: "Pembersih Log Server".to_string(),
-            name: "rust-log-cleaner".to_string(),
-            description: "CLI tool kecil untuk membersihkan log server yang sudah kedaluwarsa.".to_string(),
-            language: "Rust".to_string(),
-            pinned: false,
-            annotations_count: 9,
-            files_count: 2,
-            latest_explanation: "Fungsi walk_logs membaca folder secara rekursif dan menghapus file lebih lama dari 30 hari.".to_string(),
-            explanation_updated_at: "06 Des 2026".to_string(),
-            uploaded_at: "02 Des 2026".to_string(),
-        },
-    ]
+fn current_unix_days() -> i64 {
+    let secs = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0);
+    // Offset +7 jam (WIB) agar tanggal sesuai waktu lokal Indonesia
+    (secs + 7 * 3600).div_euclid(86_400)
 }
 
-fn seed_repo_files() -> HashMap<String, HashMap<String, String>> {
-    let mut all = HashMap::new();
-
-    all.insert(
-        "repo-go-kasir".to_string(),
-        HashMap::from([
-            (
-                "main.go".to_string(),
-                "package main\n\nimport \"fmt\"\n\n// :p=1 Pintu masuk utama aplikasi kasir\n// :x= Menjalankan server HTTP dan mendaftarkan route checkout\nfunc main() {\n\tfmt.Println(\"Server kasir berjalan di :8080\")\n\tCheckout(\"SKU-01\", 2)\n}\n".to_string(),
-            ),
-            (
-                "handlers/checkout.go".to_string(),
-                "package main\n\n// :x= Memvalidasi stok terlebih dahulu di :f=handlers/stok.go :l=6\nfunc Checkout(sku string, qty int) bool {\n\tif !CekStok(sku, qty) {\n\t\treturn false\n\t}\n\treturn true\n}\n".to_string(),
-            ),
-            (
-                "handlers/stok.go".to_string(),
-                "package main\n\n// :x= Mengecek ketersediaan stok barang sebelum transaksi\n// :!= Jangan ubah batas minimum stok tanpa izin gudang\nfunc CekStok(sku string, qty int) bool {\n\tstokTersedia := 10\n\treturn qty > 0 && qty <= stokTersedia\n}\n".to_string(),
-            ),
-            (
-                "README.md".to_string(),
-                "# go-kasir-api\n\nBackend kasir sederhana hasil vibe coding.\n".to_string(),
-            ),
-        ]),
-    );
-
-    all.insert(
-        "repo-nextjs-vibe".to_string(),
-        HashMap::from([
-            (
-                "src/app/page.tsx".to_string(),
-                "import HeroSection from '../components/HeroSection';\n\nexport default function Page() {\n  return <HeroSection />;\n}\n".to_string(),
-            ),
-            (
-                "src/components/HeroSection.tsx".to_string(),
-                "export default function HeroSection() {\n  return <section><h1>SaaS Vibe</h1></section>;\n}\n".to_string(),
-            ),
-        ]),
-    );
-
-    all.insert(
-        "repo-py-ocr".to_string(),
-        HashMap::from([
-            (
-                "main.py".to_string(),
-                "from ocr.pipeline import extract_total\n\nif __name__ == '__main__':\n    print(extract_total('struk.jpg'))\n".to_string(),
-            ),
-            (
-                "ocr/pipeline.py".to_string(),
-                "def extract_total(image_path: str) -> float:\n    # :x= Mengubah gambar menjadi grayscale sebelum dibaca OCR\n    return 125000.0\n".to_string(),
-            ),
-        ]),
-    );
-
-    all.insert(
-        "repo-rust-cli".to_string(),
-        HashMap::from([
-            (
-                "src/main.rs".to_string(),
-                "fn main() {\n    println!(\"Membersihkan log lebih dari 30 hari...\");\n}\n".to_string(),
-            ),
-            (
-                "Cargo.toml".to_string(),
-                "[package]\nname = \"rust-log-cleaner\"\nversion = \"0.1.0\"\nedition = \"2021\"\n".to_string(),
-            ),
-        ]),
-    );
-
-    all
+fn civil_from_days(z: i64) -> (i64, u32, u32) {
+    // Algoritma Howard Hinnant civil_from_days
+    let z = z + 719_468;
+    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let doe = (z - era * 146_097) as u64;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let y = (yoe as i64) + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = (doy - (153 * mp + 2) / 5 + 1) as u32;
+    let m = (if mp < 10 { mp + 3 } else { mp - 9 }) as u32;
+    let y = y + if m <= 2 { 1 } else { 0 };
+    (y, m, d)
 }
 
-fn seed_daily_activity() -> Vec<DailyActivityDot> {
-    // 365 hari (13 Des 2025 -> 12 Des 2026) sejak akun dibuat
-    const MONTHS: [(&str, usize, usize); 13] = [
-        ("Des", 2025, 31),
-        ("Jan", 2026, 31),
-        ("Feb", 2026, 28),
-        ("Mar", 2026, 31),
-        ("Apr", 2026, 30),
-        ("Mei", 2026, 31),
-        ("Jun", 2026, 30),
-        ("Jul", 2026, 31),
-        ("Agu", 2026, 31),
-        ("Sep", 2026, 30),
-        ("Okt", 2026, 31),
-        ("Nov", 2026, 30),
-        ("Des", 2026, 12),
+fn month_abbr(m: u32) -> &'static str {
+    const MONTHS: [&str; 12] = [
+        "Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des",
     ];
-    const MONTH_NUMS: [usize; 13] = [12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+    MONTHS.get((m.saturating_sub(1)) as usize).copied().unwrap_or("")
+}
 
-    let mut days = Vec::with_capacity(365);
-    let mut day_index: usize = 0;
+fn today_ymd() -> String {
+    let (y, m, d) = civil_from_days(current_unix_days());
+    format!("{y:04}-{m:02}-{d:02}")
+}
 
-    for (idx, &(month_label, year, max_day)) in MONTHS.iter().enumerate() {
-        let start_day = if idx == 0 { 13 } else { 1 };
-        let month_num = MONTH_NUMS[idx];
+fn today_label() -> String {
+    let (y, m, d) = civil_from_days(current_unix_days());
+    format!("{d} {} {y}", month_abbr(m))
+}
 
-        for day in start_day..=max_day {
-            let date = format!("{year:04}-{month_num:02}-{day:02}");
-            let label = format!("{day} {month_label} {year}");
-
-            let (explanation_updates, repo_uploads, highlights) = match date.as_str() {
-                "2026-12-02" => (
-                    3,
-                    1,
-                    vec![
-                        "Upload repo rust-log-cleaner".into(),
-                        "Tambah 3 anotasi :x= awal".into(),
-                    ],
-                ),
-                "2026-12-05" => (
-                    4,
-                    1,
-                    vec![
-                        "Upload repo py-ocr-invoice".into(),
-                        "Tambah 4 penjelasan OCR pipeline".into(),
-                    ],
-                ),
-                "2026-12-08" => (
-                    5,
-                    1,
-                    vec![
-                        "Upload repo nextjs-landing-vibe".into(),
-                        "Tambah 5 anotasi komponen Hero".into(),
-                    ],
-                ),
-                "2026-12-10" => (
-                    6,
-                    1,
-                    vec![
-                        "Upload repo go-kasir-api".into(),
-                        "Tambah 6 anotasi alur transaksi".into(),
-                    ],
-                ),
-                "2026-12-11" => (
-                    4,
-                    0,
-                    vec!["Update penjelasan Server Action di nextjs-landing-vibe".into()],
-                ),
-                "2026-12-12" => (
-                    5,
-                    0,
-                    vec!["Update penjelasan handler checkout di go-kasir-api".into()],
-                ),
-                _ => {
-                    // Pola aktivitas realistis sepanjang 1 tahun
-                    let updates = if day_index % 17 == 0 {
-                        4
-                    } else if day_index % 9 == 0 {
-                        2
-                    } else if day_index % 5 == 0 {
-                        1
-                    } else {
-                        0
-                    };
-                    let uploads = if day_index % 45 == 0 && day_index > 0 { 1 } else { 0 };
-                    let mut hl = Vec::new();
-                    if uploads > 0 {
-                        hl.push("Upload repository proyek baru".into());
-                    }
-                    if updates > 0 {
-                        hl.push(format!("Update {updates} penjelasan kode (:x= / :!=)"));
-                    }
-                    (updates, uploads, hl)
-                }
-            };
-
-            days.push(DailyActivityDot {
-                date,
-                label,
-                explanation_updates,
-                repo_uploads,
-                highlights,
-            });
-            day_index += 1;
+fn build_yearly_dots(owner_id: &str, events: &[ActivityEvent]) -> Vec<DailyActivityDot> {
+    let mut by_date: HashMap<&str, (usize, usize, Vec<String>)> = HashMap::new();
+    for ev in events.iter().filter(|e| e.owner_id == owner_id) {
+        let entry = by_date.entry(ev.date.as_str()).or_insert((0, 0, Vec::new()));
+        if ev.kind == "repo_uploaded" {
+            entry.1 += ev.count;
+        } else {
+            entry.0 += ev.count;
+        }
+        if !ev.highlight.is_empty() {
+            entry.2.push(ev.highlight.clone());
         }
     }
 
-    days
-}
+    let end_day = current_unix_days();
+    let start_day = end_day - 364;
+    let mut dots = Vec::with_capacity(365);
 
-fn seed_history() -> Vec<RepoHistoryItem> {
-    vec![
-        RepoHistoryItem {
-            id: "hist-1".into(),
-            repo_id: "repo-go-kasir".into(),
-            repo_name: "go-kasir-api".into(),
-            action: "explanation_updated".into(),
-            summary: "Memperbarui penjelasan :x= dan referensi :f=stok.go :l=45 pada handler checkout.".into(),
-            timestamp: "12 Des 2026, 21:30".into(),
-        },
-        RepoHistoryItem {
-            id: "hist-2".into(),
-            repo_id: "repo-nextjs-vibe".into(),
-            repo_name: "nextjs-landing-vibe".into(),
-            action: "explanation_updated".into(),
-            summary: "Menambahkan catatan konsep :c=Server Action pada form waitlist.".into(),
-            timestamp: "11 Des 2026, 19:15".into(),
-        },
-        RepoHistoryItem {
-            id: "hist-3".into(),
-            repo_id: "repo-go-kasir".into(),
-            repo_name: "go-kasir-api".into(),
-            action: "repo_uploaded".into(),
-            summary: "Repository go-kasir-api berhasil di-upload (4 file, 24 anotasi terdeteksi).".into(),
-            timestamp: "10 Des 2026, 14:20".into(),
-        },
-        RepoHistoryItem {
-            id: "hist-4".into(),
-            repo_id: "repo-py-ocr".into(),
-            repo_name: "py-ocr-invoice".into(),
-            action: "explanation_updated".into(),
-            summary: "Menambahkan peringatan :!= pada fungsi konversi gambar grayscale.".into(),
-            timestamp: "09 Des 2026, 16:05".into(),
-        },
-        RepoHistoryItem {
-            id: "hist-5".into(),
-            repo_id: "repo-nextjs-vibe".into(),
-            repo_name: "nextjs-landing-vibe".into(),
-            action: "repo_uploaded".into(),
-            summary: "Repository nextjs-landing-vibe berhasil di-upload (2 file, 18 anotasi terdeteksi).".into(),
-            timestamp: "08 Des 2026, 11:40".into(),
-        },
-    ]
+    for day_num in start_day..=end_day {
+        let (y, m, d) = civil_from_days(day_num);
+        let date = format!("{y:04}-{m:02}-{d:02}");
+        let label = format!("{d} {} {y}", month_abbr(m));
+        let (explanation_updates, repo_uploads, highlights) = by_date
+            .get(date.as_str())
+            .cloned()
+            .unwrap_or((0, 0, Vec::new()));
+
+        dots.push(DailyActivityDot {
+            date,
+            label,
+            explanation_updates,
+            repo_uploads,
+            highlights,
+        });
+    }
+
+    dots
 }

@@ -297,8 +297,23 @@ export default function HomePage({
           </Button>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {sortedRepos.map((repo) => (
+        {sortedRepos.length === 0 ? (
+          <Card>
+            <Card.Content className="p-8 text-center space-y-3">
+              <p className="font-medium text-sm">Belum ada repository</p>
+              <p className="text-xs text-muted">
+                Upload folder repository pertamamu di halaman Repository untuk mulai membaca kode dan anotasi.
+              </p>
+              <div>
+                <Button size="sm" onPress={onOpenRepo}>
+                  + Upload Repository
+                </Button>
+              </div>
+            </Card.Content>
+          </Card>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {sortedRepos.map((repo) => (
             <Card key={repo.id}>
               <Card.Header className="flex flex-row items-start justify-between gap-3">
                 <div className="space-y-1 min-w-0">
@@ -352,8 +367,9 @@ export default function HomePage({
                 </div>
               </Card.Content>
             </Card>
-          ))}
-        </div>
+            ))}
+          </div>
+        )}
       </section>
 
       {/* History Terbaru List Repo */}
@@ -367,34 +383,40 @@ export default function HomePage({
           </Card.Header>
 
           <Card.Content className="divide-y divide-border">
-            {history.map((item) => {
-              const isUpload = item.action === "repo_uploaded";
-              return (
-                <div
-                  key={item.id}
-                  className="py-3 first:pt-0 last:pb-0 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
-                >
-                  <div className="space-y-1">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="font-medium text-sm">
-                        {item.repo_name}
-                      </span>
-                      <Chip
-                        size="sm"
-                        variant="soft"
-                        color={isUpload ? "success" : "accent"}
-                      >
-                        {isUpload ? "Upload Repo" : "Update Penjelasan"}
-                      </Chip>
+            {history.length === 0 ? (
+              <p className="text-xs text-muted py-4 text-center">
+                Belum ada riwayat aktivitas. Riwayat akan muncul otomatis setelah kamu meng-upload atau memperbarui repository.
+              </p>
+            ) : (
+              history.map((item) => {
+                const isUpload = item.action === "repo_uploaded";
+                return (
+                  <div
+                    key={item.id}
+                    className="py-3 first:pt-0 last:pb-0 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                  >
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-medium text-sm">
+                          {item.repo_name}
+                        </span>
+                        <Chip
+                          size="sm"
+                          variant="soft"
+                          color={isUpload ? "success" : "accent"}
+                        >
+                          {isUpload ? "Upload Repo" : "Update Penjelasan"}
+                        </Chip>
+                      </div>
+                      <p className="text-xs text-muted">{item.summary}</p>
                     </div>
-                    <p className="text-xs text-muted">{item.summary}</p>
+                    <span className="text-xs text-muted whitespace-nowrap">
+                      {item.timestamp}
+                    </span>
                   </div>
-                  <span className="text-xs text-muted whitespace-nowrap">
-                    {item.timestamp}
-                  </span>
-                </div>
-              );
-            })}
+                );
+              })
+            )}
           </Card.Content>
         </Card>
       </section>

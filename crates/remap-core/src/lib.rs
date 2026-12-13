@@ -147,6 +147,7 @@ pub struct DailyActivityDot {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RepoHistoryItem {
     pub id: String,
+    pub owner_id: String,
     pub repo_id: String,
     pub repo_name: String,
     pub action: String,
