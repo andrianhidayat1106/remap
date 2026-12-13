@@ -91,6 +91,31 @@ export interface RepoFileContent {
   parsed_lines: ParsedCodeLine[];
 }
 
+export interface RoadmapCall {
+  file: string;
+  function: string;
+  line: number | null;
+}
+
+export interface RoadmapFunction {
+  name: string;
+  line: number | null;
+  summary: string | null;
+  calls: RoadmapCall[];
+}
+
+export interface RoadmapFileNode {
+  file: string;
+  functions: RoadmapFunction[];
+}
+
+export interface RepoRoadmapResponse {
+  source: "file" | "auto" | string;
+  name: string;
+  entry: string | null;
+  nodes: RoadmapFileNode[];
+}
+
 export interface DailyActivityDot {
   date: string;
   label: string;

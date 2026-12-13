@@ -15,8 +15,8 @@ use axum::{
 };
 use remap_core::{
     AuthResponse, CreateRepoRequest, DailyActivityDot, HealthInfo, HomeDashboardResponse,
-    LoginRequest, RegisterRequest, RepoFileContent, RepoFileNode, RepoHistoryItem, RepoSummary,
-    RepoTreeResponse, UpdateRepoRequest, UserProfile,
+    LoginRequest, RegisterRequest, RepoFileContent, RepoFileNode, RepoHistoryItem,
+    RepoRoadmapResponse, RepoSummary, RepoTreeResponse, UpdateRepoRequest, UserProfile,
 };
 use serde::{Deserialize, Serialize};
 use tokio::{net::TcpListener, sync::RwLock};
@@ -146,6 +146,7 @@ pub fn api_router(mode: impl Into<String>) -> Router {
         .route("/api/repos/{id}/pin", post(toggle_pin_handler))
         .route("/api/repos/{id}/tree", get(repo_tree_handler))
         .route("/api/repos/{id}/file", get(repo_file_handler))
+        .route("/api/repos/{id}/roadmap", get(repo_roadmap_handler))
         .with_state(state)
         .layer(DefaultBodyLimit::max(25 * 1024 * 1024))
         .layer(CorsLayer::permissive())
@@ -480,6 +481,27 @@ async fn toggle_pin_handler(
 
     persist_state(&state).await;
     Ok(Json(updated))
+}
+
+async fn repo_roadmap_handler(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+) -> Result<Json<RepoRoadmapResponse>, (StatusCode, Json<ErrorResponse>)> {
+    let (owner_id, _, _) = require_owner(&state, &headers).await?;
+    let repo = state
+        .repos
+        .read()
+        .await
+        .iter()
+        .find(|r| r.id == id && r.owner_id == owner_id)
+        .cloned()
+        .ok_or_else(|| api_error(StatusCode::NOT_FOUND, "Repository tidak ditemukan."))?;
+
+    let files = state.repo_files.read().await;
+    let empty_map = HashMap::new();
+    let repo_files = files.get(&id).unwrap_or(&empty_map);
+    Ok(Json(remap_core::extract_repo_roadmap(&repo.name, repo_files)))
 }
 
 async fn repo_tree_handler(
