@@ -178,16 +178,30 @@ pub async fn spawn_local_server() -> Result<u16, std::io::Error> {
     Ok(port)
 }
 
-async fn resolve_owner_id(state: &AppState, headers: &HeaderMap) -> String {
-    if let Some(token) = extract_bearer_token(headers) {
-        let store = state.auth.read().await;
-        if let Some(email) = store.sessions.get(token) {
-            if let Some(user) = store.users.get(email) {
-                return user.id.clone();
-            }
-        }
-    }
-    "preview".to_string()
+async fn require_owner(
+    state: &AppState,
+    headers: &HeaderMap,
+) -> Result<(String, String), (StatusCode, Json<ErrorResponse>)> {
+    let token = extract_bearer_token(headers).ok_or_else(|| {
+        api_error(
+            StatusCode::UNAUTHORIZED,
+            "Silakan login terlebih dahulu.",
+        )
+    })?;
+
+    let store = state.auth.read().await;
+    let email = store.sessions.get(token).ok_or_else(|| {
+        api_error(
+            StatusCode::UNAUTHORIZED,
+            "Sesi tidak valid atau sudah berakhir.",
+        )
+    })?;
+    let user = store
+        .users
+        .get(email)
+        .ok_or_else(|| api_error(StatusCode::UNAUTHORIZED, "Pengguna tidak ditemukan."))?;
+
+    Ok((user.id.clone(), user.created_at.clone()))
 }
 
 async fn health_handler(State(state): State<Arc<AppState>>) -> Json<HealthInfo> {
@@ -201,8 +215,8 @@ async fn health_handler(State(state): State<Arc<AppState>>) -> Json<HealthInfo> 
 async fn home_handler(
     State(state): State<Arc<AppState>>,
     headers: HeaderMap,
-) -> Json<HomeDashboardResponse> {
-    let owner_id = resolve_owner_id(&state, &headers).await;
+) -> Result<Json<HomeDashboardResponse>, (StatusCode, Json<ErrorResponse>)> {
+    let (owner_id, account_created_at) = require_owner(&state, &headers).await?;
     let mut repos: Vec<RepoSummary> = state
         .repos
         .read()
@@ -212,18 +226,6 @@ async fn home_handler(
         .cloned()
         .collect();
     repos.sort_by(|a, b| b.pinned.cmp(&a.pinned));
-
-    let account_created_at = if let Some(token) = extract_bearer_token(&headers) {
-        let store = state.auth.read().await;
-        store
-            .sessions
-            .get(token)
-            .and_then(|email| store.users.get(email))
-            .map(|u| u.created_at.clone())
-            .unwrap_or_else(today_label)
-    } else {
-        today_label()
-    };
 
     let events = state.activity_events.read().await;
     let daily_activity = build_yearly_dots(&owner_id, &events);
@@ -237,19 +239,19 @@ async fn home_handler(
         .cloned()
         .collect();
 
-    Json(HomeDashboardResponse {
+    Ok(Json(HomeDashboardResponse {
         account_created_at,
         repos,
         daily_activity,
         history,
-    })
+    }))
 }
 
 async fn list_repos_handler(
     State(state): State<Arc<AppState>>,
     headers: HeaderMap,
-) -> Json<Vec<RepoSummary>> {
-    let owner_id = resolve_owner_id(&state, &headers).await;
+) -> Result<Json<Vec<RepoSummary>>, (StatusCode, Json<ErrorResponse>)> {
+    let (owner_id, _) = require_owner(&state, &headers).await?;
     let mut repos: Vec<RepoSummary> = state
         .repos
         .read()
@@ -259,7 +261,7 @@ async fn list_repos_handler(
         .cloned()
         .collect();
     repos.sort_by(|a, b| b.pinned.cmp(&a.pinned));
-    Json(repos)
+    Ok(Json(repos))
 }
 
 async fn create_repo_handler(
@@ -267,7 +269,7 @@ async fn create_repo_handler(
     headers: HeaderMap,
     Json(payload): Json<CreateRepoRequest>,
 ) -> Result<(StatusCode, Json<RepoSummary>), (StatusCode, Json<ErrorResponse>)> {
-    let owner_id = resolve_owner_id(&state, &headers).await;
+    let (owner_id, _) = require_owner(&state, &headers).await?;
     let title = payload.title.trim().to_string();
     let name = payload.name.trim().to_string();
 
@@ -384,7 +386,7 @@ async fn update_repo_handler(
     Path(id): Path<String>,
     Json(payload): Json<UpdateRepoRequest>,
 ) -> Result<Json<RepoSummary>, (StatusCode, Json<ErrorResponse>)> {
-    let owner_id = resolve_owner_id(&state, &headers).await;
+    let (owner_id, _) = require_owner(&state, &headers).await?;
     let updated = {
         let mut repos = state.repos.write().await;
 
@@ -429,7 +431,7 @@ async fn delete_repo_handler(
     headers: HeaderMap,
     Path(id): Path<String>,
 ) -> Result<StatusCode, (StatusCode, Json<ErrorResponse>)> {
-    let owner_id = resolve_owner_id(&state, &headers).await;
+    let (owner_id, _) = require_owner(&state, &headers).await?;
     {
         let mut repos = state.repos.write().await;
         let before = repos.len();
@@ -457,7 +459,7 @@ async fn toggle_pin_handler(
     headers: HeaderMap,
     Path(id): Path<String>,
 ) -> Result<Json<RepoSummary>, (StatusCode, Json<ErrorResponse>)> {
-    let owner_id = resolve_owner_id(&state, &headers).await;
+    let (owner_id, _) = require_owner(&state, &headers).await?;
     let updated = {
         let mut repos = state.repos.write().await;
         let Some(repo) = repos
@@ -483,7 +485,7 @@ async fn repo_tree_handler(
     headers: HeaderMap,
     Path(id): Path<String>,
 ) -> Result<Json<RepoTreeResponse>, (StatusCode, Json<ErrorResponse>)> {
-    let owner_id = resolve_owner_id(&state, &headers).await;
+    let (owner_id, _) = require_owner(&state, &headers).await?;
     let repo = state
         .repos
         .read()
@@ -509,7 +511,7 @@ async fn repo_file_handler(
     Path(id): Path<String>,
     Query(query): Query<FileQuery>,
 ) -> Result<Json<RepoFileContent>, (StatusCode, Json<ErrorResponse>)> {
-    let owner_id = resolve_owner_id(&state, &headers).await;
+    let (owner_id, _) = require_owner(&state, &headers).await?;
     let exists = state
         .repos
         .read()

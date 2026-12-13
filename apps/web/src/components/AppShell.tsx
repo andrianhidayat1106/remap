@@ -126,7 +126,7 @@ export default function AppShell({
               Halo, <strong className="text-foreground">{user.name}</strong>
             </span>
             <Button variant="secondary" size="sm" onPress={onLogout}>
-              {user.id === "preview" ? "Masuk / Daftar" : "Keluar"}
+              Keluar
             </Button>
           </div>
         </header>

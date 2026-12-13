@@ -30,12 +30,6 @@ import {
 
 const TOKEN_STORAGE_KEY = "remap_auth_token";
 
-const PREVIEW_USER: UserProfile = {
-  id: "preview",
-  name: "Vibe Coder",
-  email: "preview@remap.dev",
-};
-
 function isTauri(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 }
@@ -117,12 +111,11 @@ export default function App() {
           });
           if (meRes.ok) {
             setUser(await meRes.json());
+            await loadHomeData(base);
           } else {
             localStorage.removeItem(TOKEN_STORAGE_KEY);
           }
         }
-
-        await loadHomeData(base);
       } catch (err) {
         setError(err instanceof Error ? err.message : String(err));
       } finally {
@@ -250,8 +243,6 @@ export default function App() {
     );
   }
 
-  const activeUser = user ?? PREVIEW_USER;
-
   const authView = (
     <main className="min-h-screen relative flex flex-col items-center justify-center bg-background text-foreground px-4 py-12">
       <div className="absolute top-4 right-4">
@@ -367,78 +358,96 @@ export default function App() {
 
   return (
     <Routes>
-      <Route path={ROUTES.AUTH} element={authView} />
+      <Route
+        path={ROUTES.AUTH}
+        element={user ? <Navigate to={ROUTES.HOME} replace /> : authView}
+      />
 
       <Route
         path={ROUTES.HOME}
         element={
-          <AppShell
-            user={activeUser}
-            health={health}
-            apiBaseUrl={apiBaseUrl}
-            theme={theme}
-            onToggleTheme={toggleTheme}
-            onLogout={handleLogout}
-          >
-            {!homeData ? (
-              <p className="text-sm text-muted">Memuat data dashboard...</p>
-            ) : (
-              <HomePage
-                accountCreatedAt={homeData.account_created_at}
-                repos={homeData.repos}
-                dailyActivity={homeData.daily_activity}
-                history={homeData.history}
-                onTogglePin={handleTogglePin}
-                onOpenRepo={() => navigate(ROUTES.REPOSITORY)}
-              />
-            )}
-          </AppShell>
+          user ? (
+            <AppShell
+              user={user}
+              health={health}
+              apiBaseUrl={apiBaseUrl}
+              theme={theme}
+              onToggleTheme={toggleTheme}
+              onLogout={handleLogout}
+            >
+              {!homeData ? (
+                <p className="text-sm text-muted">Memuat data dashboard...</p>
+              ) : (
+                <HomePage
+                  accountCreatedAt={homeData.account_created_at}
+                  repos={homeData.repos}
+                  dailyActivity={homeData.daily_activity}
+                  history={homeData.history}
+                  onTogglePin={handleTogglePin}
+                  onOpenRepo={() => navigate(ROUTES.REPOSITORY)}
+                />
+              )}
+            </AppShell>
+          ) : (
+            <Navigate to={ROUTES.AUTH} replace />
+          )
         }
       />
 
       <Route
         path={ROUTES.REPOSITORY}
         element={
-          <AppShell
-            user={activeUser}
-            health={health}
-            apiBaseUrl={apiBaseUrl}
-            theme={theme}
-            onToggleTheme={toggleTheme}
-            onLogout={handleLogout}
-          >
-            {!homeData ? (
-              <p className="text-sm text-muted">Memuat daftar repository...</p>
-            ) : (
-              <RepositoryPage
-                repos={homeData.repos}
-                onCreateRepo={handleCreateRepo}
-                onUpdateRepo={handleUpdateRepo}
-                onDeleteRepo={handleDeleteRepo}
-                onTogglePin={handleTogglePin}
-              />
-            )}
-          </AppShell>
+          user ? (
+            <AppShell
+              user={user}
+              health={health}
+              apiBaseUrl={apiBaseUrl}
+              theme={theme}
+              onToggleTheme={toggleTheme}
+              onLogout={handleLogout}
+            >
+              {!homeData ? (
+                <p className="text-sm text-muted">Memuat daftar repository...</p>
+              ) : (
+                <RepositoryPage
+                  repos={homeData.repos}
+                  onCreateRepo={handleCreateRepo}
+                  onUpdateRepo={handleUpdateRepo}
+                  onDeleteRepo={handleDeleteRepo}
+                  onTogglePin={handleTogglePin}
+                />
+              )}
+            </AppShell>
+          ) : (
+            <Navigate to={ROUTES.AUTH} replace />
+          )
         }
       />
 
       <Route
         path={ROUTES.REPO_DETAIL}
         element={
-          <AppShell
-            user={activeUser}
-            health={health}
-            apiBaseUrl={apiBaseUrl}
-            theme={theme}
-            onToggleTheme={toggleTheme}
-            onLogout={handleLogout}
-          >
-            <RepoDetailPage apiBaseUrl={apiBaseUrl} authHeaders={authHeaders} />
-          </AppShell>
+          user ? (
+            <AppShell
+              user={user}
+              health={health}
+              apiBaseUrl={apiBaseUrl}
+              theme={theme}
+              onToggleTheme={toggleTheme}
+              onLogout={handleLogout}
+            >
+              <RepoDetailPage apiBaseUrl={apiBaseUrl} authHeaders={authHeaders} />
+            </AppShell>
+          ) : (
+            <Navigate to={ROUTES.AUTH} replace />
+          )
         }
       />
 
-      <Route path="*" element={<Navigate to={ROUTES.AUTH} replace />} />
+      <Route
+        path="*"
+        element={<Navigate to={user ? ROUTES.HOME : ROUTES.AUTH} replace />}
+      />
     </Routes>
   );
 }
