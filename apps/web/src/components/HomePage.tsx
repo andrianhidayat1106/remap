@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Button, Card, Chip, Tabs } from "@heroui/react";
+import { motion } from "framer-motion";
 import {
   LuActivity,
   LuCalendarDays,
@@ -109,19 +110,19 @@ export default function HomePage({
   function getDotClass(day: DailyActivityDot): string {
     const count = getDotCount(day);
     if (count === 0) {
-      return "bg-default-200/70 border border-border/60";
+      return "bg-default-200/75 border border-border/50";
     }
 
     const isUploadDay =
       filter === "uploads" || (filter === "all" && day.repo_uploads > 0);
 
     if (isUploadDay) {
-      return count >= 4 ? "bg-emerald-500" : "bg-emerald-400";
+      return "bg-[#34C759] dark:bg-[#30D158]";
     }
 
-    if (count >= 5) return "bg-indigo-500";
-    if (count >= 3) return "bg-sky-500";
-    return "bg-sky-400";
+    if (count >= 5) return "bg-[#007AFF] dark:bg-[#0A84FF]";
+    if (count >= 3) return "bg-[#007AFF]/75 dark:bg-[#0A84FF]/75";
+    return "bg-[#007AFF]/45 dark:bg-[#0A84FF]/45";
   }
 
   async function handlePinClick(repoId: string) {
@@ -135,71 +136,99 @@ export default function HomePage({
 
   return (
     <div className="space-y-6">
-      {/* Stat Cards Colorful */}
+      {/* Stat Cards (Apple Solid Colors) */}
       <section className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <Card className="border border-violet-500/20">
-          <Card.Content className="p-4 flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-violet-500 to-fuchsia-500 text-white flex items-center justify-center shadow-sm">
-                <LuFolderGit2 className="w-5 h-5" />
+        <motion.div
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.22, delay: 0 }}
+        >
+          <Card className="rounded-2xl">
+            <Card.Content className="p-4 flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-[#5856D6]/12 text-[#5856D6] dark:bg-[#5E5CE6]/20 dark:text-[#5E5CE6] flex items-center justify-center">
+                  <LuFolderGit2 className="w-5 h-5" />
+                </div>
+                <div>
+                  <p className="text-xs text-muted">Repository</p>
+                  <p className="text-2xl font-semibold tracking-tight">
+                    {repos.length}
+                  </p>
+                </div>
               </div>
-              <div>
-                <p className="text-xs text-muted">Repository</p>
-                <p className="text-2xl font-bold">{repos.length}</p>
-              </div>
-            </div>
-            <Chip size="sm" variant="soft" color="accent">
-              <LuPin className="w-3 h-3" />
-              <span>{pinnedCount}</span>
-            </Chip>
-          </Card.Content>
-        </Card>
+              <Chip size="sm" variant="soft" color="accent">
+                <LuPin className="w-3 h-3" />
+                <span>{pinnedCount}</span>
+              </Chip>
+            </Card.Content>
+          </Card>
+        </motion.div>
 
-        <Card className="border border-sky-500/20">
-          <Card.Content className="p-4 flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-sky-500 to-cyan-400 text-white flex items-center justify-center shadow-sm">
-                <LuSparkles className="w-5 h-5" />
+        <motion.div
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.22, delay: 0.05 }}
+        >
+          <Card className="rounded-2xl">
+            <Card.Content className="p-4 flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-[#007AFF]/12 text-[#007AFF] dark:bg-[#0A84FF]/20 dark:text-[#0A84FF] flex items-center justify-center">
+                  <LuSparkles className="w-5 h-5" />
+                </div>
+                <div>
+                  <p className="text-xs text-muted">Penjelasan</p>
+                  <p className="text-2xl font-semibold tracking-tight">
+                    {totalAnnotations}
+                  </p>
+                </div>
               </div>
-              <div>
-                <p className="text-xs text-muted">Penjelasan</p>
-                <p className="text-2xl font-bold">{totalAnnotations}</p>
-              </div>
-            </div>
-            <Chip size="sm" variant="soft" color="default">
-              :x= / :!=
-            </Chip>
-          </Card.Content>
-        </Card>
+              <Chip size="sm" variant="soft" color="default">
+                :x= / :!=
+              </Chip>
+            </Card.Content>
+          </Card>
+        </motion.div>
 
-        <Card className="border border-emerald-500/20">
-          <Card.Content className="p-4 flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-400 text-white flex items-center justify-center shadow-sm">
-                <LuCalendarDays className="w-5 h-5" />
+        <motion.div
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.22, delay: 0.1 }}
+        >
+          <Card className="rounded-2xl">
+            <Card.Content className="p-4 flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-[#34C759]/12 text-[#34C759] dark:bg-[#30D158]/20 dark:text-[#30D158] flex items-center justify-center">
+                  <LuCalendarDays className="w-5 h-5" />
+                </div>
+                <div>
+                  <p className="text-xs text-muted">Aktivitas {yearRangeLabel}</p>
+                  <p className="text-2xl font-semibold tracking-tight">
+                    {totalYearActivity}
+                  </p>
+                </div>
               </div>
-              <div>
-                <p className="text-xs text-muted">Aktivitas {yearRangeLabel}</p>
-                <p className="text-2xl font-bold">{totalYearActivity}</p>
-              </div>
-            </div>
-            <Chip size="sm" variant="soft" color="success">
-              {accountCreatedAt}
-            </Chip>
-          </Card.Content>
-        </Card>
+              <Chip size="sm" variant="soft" color="success">
+                {accountCreatedAt}
+              </Chip>
+            </Card.Content>
+          </Card>
+        </motion.div>
       </section>
 
       {/* Grafik Productivity (2026-2027 sejak akun dibuat) */}
-      <section>
-        <Card>
+      <motion.section
+        initial={{ opacity: 0, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.24, delay: 0.12 }}
+      >
+        <Card className="rounded-2xl">
           <Card.Header className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
             <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-indigo-500 to-sky-500 text-white flex items-center justify-center">
+              <div className="w-8 h-8 rounded-lg bg-[#007AFF]/12 text-[#007AFF] dark:bg-[#0A84FF]/20 dark:text-[#0A84FF] flex items-center justify-center">
                 <LuActivity className="w-4 h-4" />
               </div>
               <div>
-                <Card.Title className="text-sm">
+                <Card.Title className="text-sm font-semibold">
                   Productivity {yearRangeLabel}
                 </Card.Title>
                 <Card.Description className="text-xs">
@@ -259,18 +288,18 @@ export default function HomePage({
                       {week.map((day) => {
                         const isSelected = selectedDay?.date === day.date;
                         return (
-                          <button
+                          <motion.button
                             key={day.date}
                             type="button"
+                            whileHover={{ scale: 1.35 }}
+                            whileTap={{ scale: 0.95 }}
                             onMouseEnter={() => setSelectedDay(day)}
                             onClick={() => setSelectedDay(day)}
                             title={`${day.label}: ${day.explanation_updates} penjelasan, ${day.repo_uploads} upload`}
-                            className={`w-3 h-3 rounded-full transition-transform cursor-pointer ${getDotClass(
+                            className={`w-3 h-3 rounded-full cursor-pointer ${getDotClass(
                               day
                             )} ${
-                              isSelected
-                                ? "ring-2 ring-foreground scale-125"
-                                : "hover:scale-125"
+                              isSelected ? "ring-2 ring-foreground" : ""
                             }`}
                           />
                         );
@@ -284,15 +313,15 @@ export default function HomePage({
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3 border-t border-border text-xs">
               <div className="flex flex-wrap items-center gap-4 text-muted">
                 <span className="flex items-center gap-1.5">
-                  <span className="w-2.5 h-2.5 rounded-full bg-default-200/70 border border-border/60 inline-block" />
+                  <span className="w-2.5 h-2.5 rounded-full bg-default-200/75 border border-border/50 inline-block" />
                   0
                 </span>
                 <span className="flex items-center gap-1.5">
-                  <span className="w-2.5 h-2.5 rounded-full bg-sky-500 inline-block" />
+                  <span className="w-2.5 h-2.5 rounded-full bg-[#007AFF] dark:bg-[#0A84FF] inline-block" />
                   Penjelasan
                 </span>
                 <span className="flex items-center gap-1.5">
-                  <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block" />
+                  <span className="w-2.5 h-2.5 rounded-full bg-[#34C759] dark:bg-[#30D158] inline-block" />
                   Upload
                 </span>
               </div>
@@ -313,13 +342,13 @@ export default function HomePage({
             </div>
           </Card.Content>
         </Card>
-      </section>
+      </motion.section>
 
       {/* Ringkasan Repo + Pin */}
       <section className="space-y-3">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <LuPin className="w-4 h-4 text-indigo-500" />
+            <LuPin className="w-4 h-4 text-[#007AFF] dark:text-[#0A84FF]" />
             <h3 className="text-sm font-semibold">Pinned & Repository</h3>
           </div>
           <Button variant="secondary" size="sm" onPress={onOpenRepo}>
@@ -329,7 +358,7 @@ export default function HomePage({
         </div>
 
         {sortedRepos.length === 0 ? (
-          <Card>
+          <Card className="rounded-2xl">
             <Card.Content className="p-8 text-center space-y-3">
               <div className="w-10 h-10 rounded-full bg-default/60 mx-auto flex items-center justify-center text-muted">
                 <LuFolderGit2 className="w-5 h-5" />
@@ -345,67 +374,75 @@ export default function HomePage({
           </Card>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {sortedRepos.map((repo) => (
-              <Card key={repo.id}>
-                <Card.Header className="flex flex-row items-start justify-between gap-3">
-                  <div className="space-y-1 min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <button
-                        type="button"
-                        onClick={() => navigate(repoDetailPath(repo.id))}
-                        className="text-left hover:text-accent transition-colors cursor-pointer"
-                      >
-                        <Card.Title className="truncate">
-                          {repo.title || repo.name}
-                        </Card.Title>
-                      </button>
-                      <Chip size="sm" variant="soft" color="default">
-                        {repo.language}
-                      </Chip>
-                      {repo.pinned && (
-                        <Chip size="sm" variant="soft" color="accent">
-                          <LuPin className="w-3 h-3" />
+            {sortedRepos.map((repo, idx) => (
+              <motion.div
+                key={repo.id}
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.2, delay: idx * 0.04 }}
+                whileHover={{ y: -2 }}
+              >
+                <Card className="rounded-2xl h-full">
+                  <Card.Header className="flex flex-row items-start justify-between gap-3">
+                    <div className="space-y-1 min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <button
+                          type="button"
+                          onClick={() => navigate(repoDetailPath(repo.id))}
+                          className="text-left hover:text-[#007AFF] dark:hover:text-[#0A84FF] transition-colors cursor-pointer"
+                        >
+                          <Card.Title className="truncate">
+                            {repo.title || repo.name}
+                          </Card.Title>
+                        </button>
+                        <Chip size="sm" variant="soft" color="default">
+                          {repo.language}
                         </Chip>
-                      )}
+                        {repo.pinned && (
+                          <Chip size="sm" variant="soft" color="accent">
+                            <LuPin className="w-3 h-3" />
+                          </Chip>
+                        )}
+                      </div>
                     </div>
-                  </div>
 
-                  <Button
-                    size="sm"
-                    isIconOnly
-                    variant={repo.pinned ? "primary" : "secondary"}
-                    isPending={pinningId === repo.id}
-                    aria-label={repo.pinned ? "Unpin" : "Pin"}
-                    onPress={() => handlePinClick(repo.id)}
-                  >
-                    {repo.pinned ? (
-                      <LuPinOff className="w-3.5 h-3.5" />
-                    ) : (
-                      <LuPin className="w-3.5 h-3.5" />
-                    )}
-                  </Button>
-                </Card.Header>
+                    <Button
+                      size="sm"
+                      isIconOnly
+                      variant={repo.pinned ? "primary" : "secondary"}
+                      isPending={pinningId === repo.id}
+                      aria-label={repo.pinned ? "Unpin" : "Pin"}
+                      onPress={() => handlePinClick(repo.id)}
+                    >
+                      {repo.pinned ? (
+                        <LuPinOff className="w-3.5 h-3.5" />
+                      ) : (
+                        <LuPin className="w-3.5 h-3.5" />
+                      )}
+                    </Button>
+                  </Card.Header>
 
-                <Card.Content className="space-y-3 text-xs">
-                  <p className="text-muted line-clamp-2">
-                    {repo.latest_explanation}
-                  </p>
+                  <Card.Content className="space-y-3 text-xs">
+                    <p className="text-muted line-clamp-2">
+                      {repo.latest_explanation}
+                    </p>
 
-                  <div className="flex items-center justify-between text-muted">
-                    <span className="flex items-center gap-3">
-                      <span className="inline-flex items-center gap-1">
-                        <LuFileCode2 className="w-3.5 h-3.5 text-sky-500" />
-                        {repo.files_count}
+                    <div className="flex items-center justify-between text-muted">
+                      <span className="flex items-center gap-3">
+                        <span className="inline-flex items-center gap-1">
+                          <LuFileCode2 className="w-3.5 h-3.5 text-[#007AFF] dark:text-[#0A84FF]" />
+                          {repo.files_count}
+                        </span>
+                        <span className="inline-flex items-center gap-1">
+                          <LuMessageSquareText className="w-3.5 h-3.5 text-[#5856D6] dark:text-[#5E5CE6]" />
+                          {repo.annotations_count}
+                        </span>
                       </span>
-                      <span className="inline-flex items-center gap-1">
-                        <LuMessageSquareText className="w-3.5 h-3.5 text-violet-500" />
-                        {repo.annotations_count}
-                      </span>
-                    </span>
-                    <span>{repo.uploaded_at}</span>
-                  </div>
-                </Card.Content>
-              </Card>
+                      <span>{repo.uploaded_at}</span>
+                    </div>
+                  </Card.Content>
+                </Card>
+              </motion.div>
             ))}
           </div>
         )}
@@ -413,9 +450,9 @@ export default function HomePage({
 
       {/* History Terbaru */}
       <section>
-        <Card>
+        <Card className="rounded-2xl">
           <Card.Header className="flex flex-row items-center gap-2">
-            <LuHistory className="w-4 h-4 text-emerald-500" />
+            <LuHistory className="w-4 h-4 text-[#34C759] dark:text-[#30D158]" />
             <Card.Title className="text-sm">History Terbaru</Card.Title>
           </Card.Header>
 
@@ -436,8 +473,8 @@ export default function HomePage({
                       <div
                         className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${
                           isUpload
-                            ? "bg-emerald-500/15 text-emerald-500"
-                            : "bg-sky-500/15 text-sky-500"
+                            ? "bg-[#34C759]/15 text-[#34C759] dark:text-[#30D158]"
+                            : "bg-[#007AFF]/15 text-[#007AFF] dark:text-[#0A84FF]"
                         }`}
                       >
                         {isUpload ? (

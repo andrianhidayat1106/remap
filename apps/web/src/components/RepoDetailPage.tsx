@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { Alert, Button, Card, Chip } from "@heroui/react";
+import { motion } from "framer-motion";
 import {
   LuTriangleAlert,
   LuArrowLeft,
@@ -378,7 +379,13 @@ export default function RepoDetailPage({
             ) : !fileContent ? (
               <p className="text-xs text-muted p-4">Pilih file di Explorer.</p>
             ) : (
-              <div className="overflow-x-auto bg-[#0d1117] text-[#e6edf3] font-mono text-xs leading-6 py-3">
+              <motion.div
+                key={selectedPath ?? "code"}
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                transition={{ duration: 0.16 }}
+                className="overflow-x-auto bg-[#0d1117] text-[#e6edf3] font-mono text-xs leading-6 py-3"
+              >
                 <table className="w-full border-collapse">
                   <tbody>
                     {parsedLines.map((line) => {
@@ -470,7 +477,7 @@ export default function RepoDetailPage({
                     })}
                   </tbody>
                 </table>
-              </div>
+              </motion.div>
             )}
           </Card.Content>
         </Card>

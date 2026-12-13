@@ -12,6 +12,7 @@ import {
   Tabs,
   TextField,
 } from "@heroui/react";
+import { motion } from "framer-motion";
 import {
   LuLogIn,
   LuMap,
@@ -267,20 +268,25 @@ export default function App() {
           )}
         </Button>
       </div>
-      <div className="w-full max-w-md space-y-6">
+      <motion.div
+        initial={{ opacity: 0, y: 12 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.25, ease: "easeOut" }}
+        className="w-full max-w-md space-y-6"
+      >
         <div className="text-center space-y-2">
           <div className="flex items-center justify-center gap-2.5">
-            <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-indigo-500 via-sky-500 to-emerald-400 text-white flex items-center justify-center shadow-md">
+            <div className="w-10 h-10 rounded-2xl bg-[#007AFF] dark:bg-[#0A84FF] text-white flex items-center justify-center shadow-sm">
               <LuMap className="w-5 h-5" />
             </div>
-            <h1 className="text-3xl font-bold tracking-tight">remap</h1>
+            <h1 className="text-3xl font-semibold tracking-tight">remap</h1>
             <Chip size="sm" variant="soft" color="accent">
               v{health?.version ?? "0.1.0"}
             </Chip>
           </div>
         </div>
 
-        <Card className="border border-indigo-500/20">
+        <Card className="rounded-2xl">
           <Card.Header className="pb-2 flex flex-row items-center justify-between">
             <Card.Title className="text-base">
               {authTab === "login" ? "Masuk" : "Daftar"}
@@ -372,7 +378,7 @@ export default function App() {
             </Form>
           </Card.Content>
         </Card>
-      </div>
+      </motion.div>
     </main>
   );
 

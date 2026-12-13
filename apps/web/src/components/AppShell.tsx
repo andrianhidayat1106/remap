@@ -1,6 +1,7 @@
 import { ReactNode, useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { Button, Chip } from "@heroui/react";
+import { AnimatePresence, motion } from "framer-motion";
 import {
   LuFolderGit2,
   LuLayoutDashboard,
@@ -56,22 +57,27 @@ export default function AppShell({
 
   return (
     <div className="min-h-screen flex bg-background text-foreground">
-      {/* Collapsible Sidebar */}
-      <aside
-        className={`shrink-0 border-r border-border bg-surface flex flex-col justify-between transition-all duration-200 overflow-hidden ${
-          sidebarOpen ? "w-60" : "w-0 border-r-0"
+      {/* Collapsible macOS-style Sidebar */}
+      <motion.aside
+        initial={false}
+        animate={{ width: sidebarOpen ? 240 : 0, opacity: sidebarOpen ? 1 : 0 }}
+        transition={{ type: "spring", stiffness: 320, damping: 32 }}
+        className={`shrink-0 bg-surface/90 backdrop-blur-xl flex flex-col justify-between overflow-hidden ${
+          sidebarOpen ? "border-r border-border" : "border-r-0"
         }`}
         aria-hidden={!sidebarOpen}
       >
         <div className="w-60 p-4 space-y-6">
           <div className="flex items-center justify-between px-1">
             <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-indigo-500 via-sky-500 to-emerald-400 text-white flex items-center justify-center shadow-sm">
+              <div className="w-8 h-8 rounded-[10px] bg-[#007AFF] dark:bg-[#0A84FF] text-white flex items-center justify-center shadow-xs">
                 <LuMap className="w-4 h-4" />
               </div>
-              <span className="text-lg font-bold tracking-tight">remap</span>
+              <span className="text-[17px] font-semibold tracking-tight">
+                remap
+              </span>
             </div>
-            <Chip size="sm" variant="soft" color="accent">
+            <Chip size="sm" variant="soft" color="default">
               v{health?.version ?? "0.1.0"}
             </Chip>
           </div>
@@ -83,9 +89,9 @@ export default function AppShell({
                 <Link
                   key={path}
                   to={path}
-                  className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm transition-all ${
+                  className={`flex items-center gap-3 px-3 py-2 rounded-[10px] text-[13px] transition-colors ${
                     isActive
-                      ? "bg-gradient-to-r from-indigo-500 to-sky-500 text-white font-medium shadow-sm"
+                      ? "bg-[#007AFF] dark:bg-[#0A84FF] text-white font-medium shadow-xs"
                       : "hover:bg-default/60 text-foreground"
                   }`}
                 >
@@ -98,22 +104,22 @@ export default function AppShell({
         </div>
 
         <div className="w-60 p-4 border-t border-border flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-full bg-gradient-to-br from-violet-500 to-fuchsia-500 text-white text-xs font-bold flex items-center justify-center shrink-0">
+          <div className="w-8 h-8 rounded-full bg-[#5856D6] dark:bg-[#5E5CE6] text-white text-xs font-semibold flex items-center justify-center shrink-0">
             {user.name.slice(0, 1).toUpperCase()}
           </div>
           <div className="min-w-0 text-xs">
-            <div className="font-semibold text-foreground truncate">
+            <div className="font-medium text-foreground truncate">
               {user.name}
             </div>
             <div className="text-muted truncate">{user.email}</div>
           </div>
         </div>
-      </aside>
+      </motion.aside>
 
       {/* Content Column: Header + Main + Footer */}
       <div className="flex-1 min-w-0 flex flex-col">
-        {/* Header */}
-        <header className="h-14 shrink-0 border-b border-border bg-surface/80 backdrop-blur px-5 flex items-center justify-between gap-4">
+        {/* Frosted Apple-style Header */}
+        <header className="h-14 shrink-0 border-b border-border bg-surface/75 backdrop-blur-xl px-5 flex items-center justify-between gap-4 sticky top-0 z-10">
           <div className="flex items-center gap-3">
             <Button
               size="sm"
@@ -128,7 +134,7 @@ export default function AppShell({
                 <LuPanelLeftOpen className="w-4 h-4" />
               )}
             </Button>
-            <h2 className="text-base font-semibold tracking-tight">
+            <h2 className="text-[15px] font-semibold tracking-tight">
               {activeTitle}
             </h2>
             <Chip size="sm" variant="soft" color="success">
@@ -145,9 +151,9 @@ export default function AppShell({
               onPress={onToggleTheme}
             >
               {theme === "dark" ? (
-                <LuSun className="w-4 h-4 text-amber-400" />
+                <LuSun className="w-4 h-4 text-[#FF9F0A]" />
               ) : (
-                <LuMoon className="w-4 h-4 text-indigo-500" />
+                <LuMoon className="w-4 h-4 text-[#5856D6]" />
               )}
             </Button>
             <Button variant="secondary" size="sm" onPress={onLogout}>
@@ -157,9 +163,20 @@ export default function AppShell({
           </div>
         </header>
 
-        {/* Main */}
+        {/* Main with Page Transition */}
         <main className="flex-1 p-6 overflow-y-auto">
-          <div className="mx-auto max-w-6xl">{children}</div>
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={pathname}
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -4 }}
+              transition={{ duration: 0.18, ease: "easeOut" }}
+              className="mx-auto max-w-6xl"
+            >
+              {children}
+            </motion.div>
+          </AnimatePresence>
         </main>
 
         {/* Footer */}

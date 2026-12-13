@@ -10,6 +10,7 @@ import {
   Label,
   TextField,
 } from "@heroui/react";
+import { AnimatePresence, motion } from "framer-motion";
 import {
   LuCode,
   LuFileCode2,
@@ -211,7 +212,7 @@ export default function RepositoryPage({
       {/* Header Aksi */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-violet-500 to-fuchsia-500 text-white flex items-center justify-center">
+          <div className="w-8 h-8 rounded-lg bg-[#5856D6]/12 text-[#5856D6] dark:bg-[#5E5CE6]/20 dark:text-[#5E5CE6] flex items-center justify-center">
             <LuFolderGit2 className="w-4 h-4" />
           </div>
           <h3 className="text-base font-semibold">Repository</h3>
@@ -242,101 +243,113 @@ export default function RepositoryPage({
         </Button>
       </div>
 
-      {/* Form Tambah Repository */}
-      {showAddForm && (
-        <Card className="border border-indigo-500/25">
-          <Card.Header className="flex flex-row items-center gap-2">
-            <LuFolderPlus className="w-4 h-4 text-indigo-500" />
-            <Card.Title className="text-sm">Upload Folder Repository</Card.Title>
-          </Card.Header>
+      {/* Form Tambah Repository (AnimatePresence) */}
+      <AnimatePresence>
+        {showAddForm && (
+          <motion.div
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: "auto" }}
+            exit={{ opacity: 0, height: 0 }}
+            transition={{ duration: 0.2 }}
+            className="overflow-hidden"
+          >
+            <Card className="rounded-2xl border border-[#007AFF]/25">
+              <Card.Header className="flex flex-row items-center gap-2">
+                <LuFolderPlus className="w-4 h-4 text-[#007AFF] dark:text-[#0A84FF]" />
+                <Card.Title className="text-sm">
+                  Upload Folder Repository
+                </Card.Title>
+              </Card.Header>
 
-          <Card.Content className="space-y-4">
-            {error && (
-              <Alert status="danger">
-                <Alert.Indicator />
-                <Alert.Content>
-                  <Alert.Description>{error}</Alert.Description>
-                </Alert.Content>
-              </Alert>
-            )}
+              <Card.Content className="space-y-4">
+                {error && (
+                  <Alert status="danger">
+                    <Alert.Indicator />
+                    <Alert.Content>
+                      <Alert.Description>{error}</Alert.Description>
+                    </Alert.Content>
+                  </Alert>
+                )}
 
-            <Form onSubmit={handleCreateSubmit} className="space-y-4">
-              <div className="flex flex-wrap items-center gap-3">
-                <input
-                  ref={folderInputRef}
-                  type="file"
-                  multiple
-                  webkitdirectory=""
-                  onChange={handleFolderChange}
-                  className="hidden"
-                />
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  onPress={() => folderInputRef.current?.click()}
-                >
-                  <LuFolderOpen className="w-4 h-4 text-amber-500" />
-                  <span>Pilih Folder</span>
-                </Button>
-                <span className="text-xs text-muted">
-                  {uploadedFiles.length > 0
-                    ? `${uploadedFiles.length} file (${repoName})`
-                    : "Belum dipilih"}
-                </span>
-              </div>
+                <Form onSubmit={handleCreateSubmit} className="space-y-4">
+                  <div className="flex flex-wrap items-center gap-3">
+                    <input
+                      ref={folderInputRef}
+                      type="file"
+                      multiple
+                      webkitdirectory=""
+                      onChange={handleFolderChange}
+                      className="hidden"
+                    />
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      onPress={() => folderInputRef.current?.click()}
+                    >
+                      <LuFolderOpen className="w-4 h-4 text-[#FF9500]" />
+                      <span>Pilih Folder</span>
+                    </Button>
+                    <span className="text-xs text-muted">
+                      {uploadedFiles.length > 0
+                        ? `${uploadedFiles.length} file (${repoName})`
+                        : "Belum dipilih"}
+                    </span>
+                  </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <TextField
-                  isRequired
-                  fullWidth
-                  value={title}
-                  onChange={setTitle}
-                >
-                  <Label>Judul</Label>
-                  <Input placeholder="Contoh: Aplikasi Kasir Go" />
-                </TextField>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <TextField
+                      isRequired
+                      fullWidth
+                      value={title}
+                      onChange={setTitle}
+                    >
+                      <Label>Judul</Label>
+                      <Input placeholder="Contoh: Aplikasi Kasir Go" />
+                    </TextField>
 
-                <TextField
-                  isRequired
-                  fullWidth
-                  value={repoName}
-                  onChange={setRepoName}
-                >
-                  <Label>Nama Repo</Label>
-                  <Input placeholder="Otomatis dari folder" />
-                </TextField>
-              </div>
+                    <TextField
+                      isRequired
+                      fullWidth
+                      value={repoName}
+                      onChange={setRepoName}
+                    >
+                      <Label>Nama Repo</Label>
+                      <Input placeholder="Otomatis dari folder" />
+                    </TextField>
+                  </div>
 
-              <TextField
-                fullWidth
-                value={description}
-                onChange={setDescription}
-              >
-                <Label>Deskripsi</Label>
-                <Input placeholder="Opsional" />
-              </TextField>
+                  <TextField
+                    fullWidth
+                    value={description}
+                    onChange={setDescription}
+                  >
+                    <Label>Deskripsi</Label>
+                    <Input placeholder="Opsional" />
+                  </TextField>
 
-              <div className="flex justify-end gap-2">
-                <Button
-                  type="button"
-                  variant="secondary"
-                  onPress={() => setShowAddForm(false)}
-                >
-                  Batal
-                </Button>
-                <Button type="submit" isPending={submitting}>
-                  Simpan
-                </Button>
-              </div>
-            </Form>
-          </Card.Content>
-        </Card>
-      )}
+                  <div className="flex justify-end gap-2">
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      onPress={() => setShowAddForm(false)}
+                    >
+                      Batal
+                    </Button>
+                    <Button type="submit" isPending={submitting}>
+                      Simpan
+                    </Button>
+                  </div>
+                </Form>
+              </Card.Content>
+            </Card>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* List Repository */}
       {repos.length === 0 ? (
-        <Card>
+        <Card className="rounded-2xl">
           <Card.Content className="p-10 text-center space-y-3">
             <div className="w-11 h-11 rounded-full bg-default/60 mx-auto flex items-center justify-center text-muted">
               <LuFolderGit2 className="w-5 h-5" />
@@ -346,128 +359,135 @@ export default function RepositoryPage({
         </Card>
       ) : (
         <div className="grid grid-cols-1 gap-3">
-          {repos.map((repo) => {
+          {repos.map((repo, idx) => {
             const isEditing = editingId === repo.id;
 
             return (
-              <Card key={repo.id}>
-                <Card.Content className="p-4 space-y-3">
-                  {isEditing ? (
-                    <div className="space-y-3">
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <TextField
-                          fullWidth
-                          value={editTitle}
-                          onChange={setEditTitle}
-                        >
-                          <Label>Judul</Label>
-                          <Input />
-                        </TextField>
-                        <TextField
-                          fullWidth
-                          value={editDescription}
-                          onChange={setEditDescription}
-                        >
-                          <Label>Deskripsi</Label>
-                          <Input />
-                        </TextField>
+              <motion.div
+                key={repo.id}
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.18, delay: idx * 0.03 }}
+              >
+                <Card className="rounded-2xl">
+                  <Card.Content className="p-4 space-y-3">
+                    {isEditing ? (
+                      <div className="space-y-3">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          <TextField
+                            fullWidth
+                            value={editTitle}
+                            onChange={setEditTitle}
+                          >
+                            <Label>Judul</Label>
+                            <Input />
+                          </TextField>
+                          <TextField
+                            fullWidth
+                            value={editDescription}
+                            onChange={setEditDescription}
+                          >
+                            <Label>Deskripsi</Label>
+                            <Input />
+                          </TextField>
+                        </div>
+                        <div className="flex justify-end gap-2">
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            onPress={() => setEditingId(null)}
+                          >
+                            Batal
+                          </Button>
+                          <Button
+                            size="sm"
+                            onPress={() => handleSaveEdit(repo.id)}
+                          >
+                            Simpan
+                          </Button>
+                        </div>
                       </div>
-                      <div className="flex justify-end gap-2">
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          onPress={() => setEditingId(null)}
+                    ) : (
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                        <div
+                          className="space-y-1 cursor-pointer min-w-0 flex-1"
+                          onClick={() => navigate(repoDetailPath(repo.id))}
                         >
-                          Batal
-                        </Button>
-                        <Button
-                          size="sm"
-                          onPress={() => handleSaveEdit(repo.id)}
-                        >
-                          Simpan
-                        </Button>
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                      <div
-                        className="space-y-1 cursor-pointer min-w-0 flex-1"
-                        onClick={() => navigate(repoDetailPath(repo.id))}
-                      >
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="font-semibold text-sm hover:text-accent transition-colors">
-                            {repo.title}
-                          </span>
-                          <code className="text-xs px-1.5 py-0.5 rounded bg-default/60 text-muted">
-                            {repo.name}
-                          </code>
-                          <Chip size="sm" variant="soft" color="default">
-                            {repo.language}
-                          </Chip>
-                          {repo.pinned && (
-                            <Chip size="sm" variant="soft" color="accent">
-                              <LuPin className="w-3 h-3" />
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="font-semibold text-sm hover:text-[#007AFF] dark:hover:text-[#0A84FF] transition-colors">
+                              {repo.title}
+                            </span>
+                            <code className="text-xs px-1.5 py-0.5 rounded bg-default/60 text-muted">
+                              {repo.name}
+                            </code>
+                            <Chip size="sm" variant="soft" color="default">
+                              {repo.language}
                             </Chip>
-                          )}
+                            {repo.pinned && (
+                              <Chip size="sm" variant="soft" color="accent">
+                                <LuPin className="w-3 h-3" />
+                              </Chip>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-4 text-xs text-muted">
+                            <span className="inline-flex items-center gap-1">
+                              <LuFileCode2 className="w-3.5 h-3.5 text-[#007AFF] dark:text-[#0A84FF]" />
+                              {repo.files_count}
+                            </span>
+                            <span className="inline-flex items-center gap-1">
+                              <LuMessageSquareText className="w-3.5 h-3.5 text-[#5856D6] dark:text-[#5E5CE6]" />
+                              {repo.annotations_count}
+                            </span>
+                            <span>{repo.uploaded_at}</span>
+                          </div>
                         </div>
-                        <div className="flex items-center gap-4 text-xs text-muted">
-                          <span className="inline-flex items-center gap-1">
-                            <LuFileCode2 className="w-3.5 h-3.5 text-sky-500" />
-                            {repo.files_count}
-                          </span>
-                          <span className="inline-flex items-center gap-1">
-                            <LuMessageSquareText className="w-3.5 h-3.5 text-violet-500" />
-                            {repo.annotations_count}
-                          </span>
-                          <span>{repo.uploaded_at}</span>
-                        </div>
-                      </div>
 
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <Button
-                          size="sm"
-                          variant="primary"
-                          onPress={() => navigate(repoDetailPath(repo.id))}
-                        >
-                          <LuCode className="w-3.5 h-3.5" />
-                          <span>Code</span>
-                        </Button>
-                        <Button
-                          size="sm"
-                          isIconOnly
-                          variant={repo.pinned ? "primary" : "secondary"}
-                          aria-label={repo.pinned ? "Unpin" : "Pin"}
-                          onPress={() => onTogglePin(repo.id)}
-                        >
-                          {repo.pinned ? (
-                            <LuPinOff className="w-3.5 h-3.5" />
-                          ) : (
-                            <LuPin className="w-3.5 h-3.5" />
-                          )}
-                        </Button>
-                        <Button
-                          size="sm"
-                          isIconOnly
-                          variant="secondary"
-                          aria-label="Edit"
-                          onPress={() => startEdit(repo)}
-                        >
-                          <LuPencil className="w-3.5 h-3.5" />
-                        </Button>
-                        <Button
-                          size="sm"
-                          isIconOnly
-                          variant="danger-soft"
-                          aria-label="Hapus"
-                          onPress={() => onDeleteRepo(repo.id)}
-                        >
-                          <LuTrash2 className="w-3.5 h-3.5" />
-                        </Button>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <Button
+                            size="sm"
+                            variant="primary"
+                            onPress={() => navigate(repoDetailPath(repo.id))}
+                          >
+                            <LuCode className="w-3.5 h-3.5" />
+                            <span>Code</span>
+                          </Button>
+                          <Button
+                            size="sm"
+                            isIconOnly
+                            variant={repo.pinned ? "primary" : "secondary"}
+                            aria-label={repo.pinned ? "Unpin" : "Pin"}
+                            onPress={() => onTogglePin(repo.id)}
+                          >
+                            {repo.pinned ? (
+                              <LuPinOff className="w-3.5 h-3.5" />
+                            ) : (
+                              <LuPin className="w-3.5 h-3.5" />
+                            )}
+                          </Button>
+                          <Button
+                            size="sm"
+                            isIconOnly
+                            variant="secondary"
+                            aria-label="Edit"
+                            onPress={() => startEdit(repo)}
+                          >
+                            <LuPencil className="w-3.5 h-3.5" />
+                          </Button>
+                          <Button
+                            size="sm"
+                            isIconOnly
+                            variant="danger-soft"
+                            aria-label="Hapus"
+                            onPress={() => onDeleteRepo(repo.id)}
+                          >
+                            <LuTrash2 className="w-3.5 h-3.5" />
+                          </Button>
+                        </div>
                       </div>
-                    </div>
-                  )}
-                </Card.Content>
-              </Card>
+                    )}
+                  </Card.Content>
+                </Card>
+              </motion.div>
             );
           })}
         </div>
