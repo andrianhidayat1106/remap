@@ -344,37 +344,39 @@ export default function HomePage({
         </Card>
       </motion.section>
 
-      {/* Ringkasan Repo + Pin */}
-      <section className="space-y-3">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <LuPin className="w-4 h-4 text-[#007AFF] dark:text-[#0A84FF]" />
-            <h3 className="text-sm font-semibold">Pinned & Repository</h3>
+      {/* 1 Baris 2 Kolom: Pinned Repo & History Terbaru */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+        {/* Kolom 1: Ringkasan Repo + Pin */}
+        <section className="space-y-3">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <LuPin className="w-4 h-4 text-[#007AFF] dark:text-[#0A84FF]" />
+              <h3 className="text-sm font-semibold">Pinned & Repository</h3>
+            </div>
+            <Button variant="secondary" size="sm" onPress={onOpenRepo}>
+              <LuPlus className="w-3.5 h-3.5" />
+              <span>Repository</span>
+            </Button>
           </div>
-          <Button variant="secondary" size="sm" onPress={onOpenRepo}>
-            <LuPlus className="w-3.5 h-3.5" />
-            <span>Repository</span>
-          </Button>
-        </div>
 
-        {sortedRepos.length === 0 ? (
-          <Card className="rounded-2xl">
-            <Card.Content className="p-8 text-center space-y-3">
-              <div className="w-10 h-10 rounded-full bg-default/60 mx-auto flex items-center justify-center text-muted">
-                <LuFolderGit2 className="w-5 h-5" />
-              </div>
-              <p className="text-sm font-medium">Belum ada repository</p>
-              <div>
-                <Button size="sm" onPress={onOpenRepo}>
-                  <LuUpload className="w-3.5 h-3.5" />
-                  <span>Upload Repo</span>
-                </Button>
-              </div>
-            </Card.Content>
-          </Card>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {sortedRepos.map((repo, idx) => (
+          {sortedRepos.length === 0 ? (
+            <Card className="rounded-2xl">
+              <Card.Content className="p-8 text-center space-y-3">
+                <div className="w-10 h-10 rounded-full bg-default/60 mx-auto flex items-center justify-center text-muted">
+                  <LuFolderGit2 className="w-5 h-5" />
+                </div>
+                <p className="text-sm font-medium">Belum ada repository</p>
+                <div>
+                  <Button size="sm" onPress={onOpenRepo}>
+                    <LuUpload className="w-3.5 h-3.5" />
+                    <span>Upload Repo</span>
+                  </Button>
+                </div>
+              </Card.Content>
+            </Card>
+          ) : (
+            <div className="grid grid-cols-1 gap-3">
+              {sortedRepos.map((repo, idx) => (
               <motion.div
                 key={repo.id}
                 initial={{ opacity: 0, y: 8 }}
@@ -443,65 +445,68 @@ export default function HomePage({
                   </Card.Content>
                 </Card>
               </motion.div>
-            ))}
+              ))}
+            </div>
+          )}
+        </section>
+
+        {/* Kolom 2: History Terbaru */}
+        <section className="space-y-3">
+          <div className="flex items-center justify-between h-8">
+            <div className="flex items-center gap-2">
+              <LuHistory className="w-4 h-4 text-[#34C759] dark:text-[#30D158]" />
+              <h3 className="text-sm font-semibold">History Terbaru</h3>
+            </div>
           </div>
-        )}
-      </section>
 
-      {/* History Terbaru */}
-      <section>
-        <Card className="rounded-2xl">
-          <Card.Header className="flex flex-row items-center gap-2">
-            <LuHistory className="w-4 h-4 text-[#34C759] dark:text-[#30D158]" />
-            <Card.Title className="text-sm">History Terbaru</Card.Title>
-          </Card.Header>
-
-          <Card.Content className="divide-y divide-border">
-            {history.length === 0 ? (
-              <p className="text-xs text-muted py-4 text-center">
-                Belum ada aktivitas.
-              </p>
-            ) : (
-              history.map((item) => {
-                const isUpload = item.action === "repo_uploaded";
-                return (
-                  <div
-                    key={item.id}
-                    className="py-2.5 first:pt-0 last:pb-0 flex items-center justify-between gap-3"
-                  >
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <div
-                        className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${
-                          isUpload
-                            ? "bg-[#34C759]/15 text-[#34C759] dark:text-[#30D158]"
-                            : "bg-[#007AFF]/15 text-[#007AFF] dark:text-[#0A84FF]"
-                        }`}
-                      >
-                        {isUpload ? (
-                          <LuUpload className="w-3.5 h-3.5" />
-                        ) : (
-                          <LuSparkles className="w-3.5 h-3.5" />
-                        )}
+          <Card className="rounded-2xl">
+            <Card.Content className="p-4 divide-y divide-border">
+              {history.length === 0 ? (
+                <p className="text-xs text-muted py-6 text-center">
+                  Belum ada aktivitas.
+                </p>
+              ) : (
+                history.map((item) => {
+                  const isUpload = item.action === "repo_uploaded";
+                  return (
+                    <div
+                      key={item.id}
+                      className="py-2.5 first:pt-0 last:pb-0 flex items-center justify-between gap-3"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div
+                          className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${
+                            isUpload
+                              ? "bg-[#34C759]/15 text-[#34C759] dark:text-[#30D158]"
+                              : "bg-[#007AFF]/15 text-[#007AFF] dark:text-[#0A84FF]"
+                          }`}
+                        >
+                          {isUpload ? (
+                            <LuUpload className="w-3.5 h-3.5" />
+                          ) : (
+                            <LuSparkles className="w-3.5 h-3.5" />
+                          )}
+                        </div>
+                        <div className="min-w-0">
+                          <span className="font-medium text-xs block truncate">
+                            {item.repo_name}
+                          </span>
+                          <span className="text-xs text-muted block truncate">
+                            {item.summary}
+                          </span>
+                        </div>
                       </div>
-                      <div className="min-w-0">
-                        <span className="font-medium text-xs block truncate">
-                          {item.repo_name}
-                        </span>
-                        <span className="text-xs text-muted block truncate">
-                          {item.summary}
-                        </span>
-                      </div>
+                      <span className="text-[11px] text-muted whitespace-nowrap">
+                        {item.timestamp}
+                      </span>
                     </div>
-                    <span className="text-[11px] text-muted whitespace-nowrap">
-                      {item.timestamp}
-                    </span>
-                  </div>
-                );
-              })
-            )}
-          </Card.Content>
-        </Card>
-      </section>
+                  );
+                })
+              )}
+            </Card.Content>
+          </Card>
+        </section>
+      </div>
     </div>
   );
 }
